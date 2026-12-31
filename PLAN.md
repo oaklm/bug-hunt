@@ -21,3 +21,10 @@
 **Prices.** Our own prices for the models we sell, and the maker's list price for the other two, on the day of the run. We paid the marketplace less than that for them. The extra charge that both makers take for writing to the cache is left out, so their real cost is a little higher than our figure.
 
 **No looking things up.** In our runs the container can only find the address of the API, so no command can search the web or load a package. We also keep every conversation and look through the commands.
+
+## Changes since the first run
+
+- **31 December 2026, one round and not three.** The runs with the larger models cost more than we want to spend, so every model gets each task once: 12 runs for each model. We decided that when 66 of the 468 planned runs were done. Two of them had not solved their bug, both by Grok 4.7, and one by Gemini 4 Neon had no result. The ranges in the table get wider because of this.
+- **31 December 2026, a pause.** We set a limit for one day, and it stopped the round with 19 of the 156 runs missing. They follow as soon as the next day's limit allows, and nothing is published as a result before that.
+- **31 December 2026, a lost start.** The first start of DeepSeek V4.1 Flash 1214 wrote its results into a folder that was not saved. Four tasks were done and solved. We started all tasks of that model again and count only those.
+
