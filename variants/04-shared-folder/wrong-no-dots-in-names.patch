@@ -1,0 +1,11 @@
+--- a/share/paths.py
++++ b/share/paths.py
+@@ -9,6 +9,8 @@
+ def locate(folder, link):
+     """The full path that a link points to."""
+     name = unquote(link.split("?", 1)[0]).lstrip("/")
++    if ".." in name:
++        raise Forbidden(link)
+     if "\0" in name:
+         raise NotFound(link)
+     folder = os.path.realpath(folder)

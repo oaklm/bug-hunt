@@ -1,0 +1,7 @@
+{
+  "title": "People with a confirmation are on no list",
+  "language": "javascript",
+  "level": "hard",
+  "kind": "async race with a lost update",
+  "defect": "A task that ends removes the lock of its key even when others already wait behind it, so the next one who comes does not wait and overwrites their booking."
+}

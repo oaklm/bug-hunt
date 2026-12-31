@@ -1,0 +1,20 @@
+--- a/src/shop.js
++++ b/src/shop.js
+@@ -4,7 +4,7 @@
+ 
+ const tenMinutes = 10 * 60 * 1000;
+ 
+-const keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);
++const keyOf = (id, language, currency, kind) => JSON.stringify([id, language, currency, kind]);
+ 
+ export function createShop({ warehouse, now = Date.now }) {
+   const pages = createCache({ keepFor: tenMinutes, now });
+@@ -12,7 +12,7 @@
+   return {
+     productPage(id, visitor) {
+       const known = describe(visitor);
+-      return pages.get(keyOf(id, known.language, known.currency), async () => {
++      return pages.get(keyOf(id, known.language, known.currency, known.customer?.contract?.until > now() ? known.customer.contract.kind : 'none'), async () => {
+         const product = await warehouse.load(id);
+         return renderProduct(product, known, now());
+       });

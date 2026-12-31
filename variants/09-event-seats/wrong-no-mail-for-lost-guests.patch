@@ -1,0 +1,11 @@
+--- a/src/seats.js
++++ b/src/seats.js
+@@ -27,7 +27,7 @@
+         await store.write(keyOf(event), saved);
+         return { place: given, isNew: true };
+       });
+-      if (isNew) await sendMail(mailFor(place, event, guest));
++      if (isNew && placeOf(await load(event), guest)) await sendMail(mailFor(place, event, guest));
+       return place;
+     },
+ 

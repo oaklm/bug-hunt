@@ -1,0 +1,11 @@
+--- a/invoicing/money.py
++++ b/invoicing/money.py
+@@ -10,7 +10,7 @@
+ 
+ def percent_of(cents, percent):
+     """A percentage of an amount, for example 8.5 percent of 1,000 cents."""
+-    return round(cents * float(percent) / 100)
++    return to_cents(cents * Decimal(percent) / 100)
+ 
+ 
+ def show(cents):

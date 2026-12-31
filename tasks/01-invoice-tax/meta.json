@@ -1,0 +1,7 @@
+{
+  "title": "Tax on some invoices is one cent too low",
+  "language": "python",
+  "level": "easy",
+  "kind": "money rounding",
+  "defect": "percent_of() uses round() on a float, which rounds half a cent to the nearest even cent and not up."
+}

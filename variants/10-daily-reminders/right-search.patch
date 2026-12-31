@@ -1,0 +1,16 @@
+--- a/src/zone.js
++++ b/src/zone.js
+@@ -36,5 +36,12 @@
+ // The moment at which the clock in a zone shows this time.
+ export function instantOf(zone, { year, month, day, hour, minute }) {
+   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+-  return asUtc - offsetAt(zone, asUtc);
++  // Every offset that a zone has within a day of this time, largest first.
++  const offsets = new Set();
++  for (let hour = -24; hour <= 24; hour += 1) offsets.add(offsetAt(zone, asUtc + hour * 3_600_000));
++  const sorted = [...offsets].sort((one, other) => other - one);
++  for (const offset of sorted) {
++    if (offsetAt(zone, asUtc - offset) === offset) return asUtc - offset;
++  }
++  return asUtc - sorted.at(-1);
+ }

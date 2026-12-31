@@ -1,0 +1,7 @@
+{
+  "title": "Some customers pay twice",
+  "language": "javascript",
+  "level": "medium",
+  "kind": "retry that sends twice",
+  "defect": "Each new try builds a new request with a new idempotency key, so the provider takes a repeated payment for another one."
+}

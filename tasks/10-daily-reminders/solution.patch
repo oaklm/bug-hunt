@@ -1,0 +1,27 @@
+--- a/src/zone.js
++++ b/src/zone.js
+@@ -1,5 +1,6 @@
+ // Local time and back, with the time zones that Node knows.
+ 
++const aDay = 24 * 60 * 60 * 1000;
+ const formats = new Map();
+ 
+ function formatFor(zone) {
+@@ -33,8 +34,15 @@
+   return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(instant / 1000) * 1000;
+ }
+ 
+-// The moment at which the clock in a zone shows this time.
++// The first moment at which the clock in a zone shows this time. When the clock
++// skips it, the moment is as much later as the clock jumped.
+ export function instantOf(zone, { year, month, day, hour, minute }) {
+   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+-  return asUtc - offsetAt(zone, asUtc);
++  // The clock may change on this day, so look at the offset before and after it.
++  const before = offsetAt(zone, asUtc - aDay);
++  const after = offsetAt(zone, asUtc + aDay);
++  const fits = [before, after]
++    .map((offset) => asUtc - offset)
++    .filter((instant) => instant + offsetAt(zone, instant) === asUtc);
++  return fits.length > 0 ? Math.min(...fits) : asUtc - before;
+ }

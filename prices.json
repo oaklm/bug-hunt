@@ -1,0 +1,20 @@
+{
+  "source": "https://oaklm.com/prices.json, and the list prices of Anthropic and OpenAI for the last two",
+  "checked": "2026-12-31",
+  "unit": "US dollars for one million tokens",
+  "models": {
+    "deepseek-v4.1-flash-1214": { "input": 0.018, "cached_input": 0.0015, "output": 0.09 },
+    "gemini-4-neon": { "input": 2.3, "cached_input": 0.115, "output": 11.5 },
+    "glm-5.4": { "input": 0.66, "cached_input": 0.121, "output": 2.18 },
+    "kimi-k3.2-flash": { "input": 0.27, "cached_input": 0.0054, "output": 1.06 },
+    "kimi-k3.1-pro": { "input": 0.55, "cached_input": 0.055, "output": 3.6 },
+    "qwen4-max": { "input": 0.65, "cached_input": 0.034, "output": 2.2 },
+    "minimax-m4": { "input": 0.53, "cached_input": 0.033, "output": 2 },
+    "grok-4.7": { "input": 0.52, "cached_input": 0.13, "output": 1.55 },
+    "mistral-5-flash": { "input": 0.075, "cached_input": 0.009, "output": 0.21 },
+    "deepseek-v4-pro-0813": { "input": 0.47, "cached_input": 0.016, "output": 1.42 },
+    "glm-5.3": { "input": 0.075, "cached_input": 0.023, "output": 0.72 },
+    "claude-sonnet-5.6": { "input": 2, "cached_input": 0.1, "output": 10 },
+    "gpt-6.2-sol": { "input": 2, "cached_input": 0.1, "output": 10 }
+  }
+}

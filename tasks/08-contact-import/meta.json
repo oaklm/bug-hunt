@@ -1,0 +1,7 @@
+{
+  "title": "The import of a long phone list never ends",
+  "language": "python",
+  "level": "medium",
+  "kind": "slow quadratic path",
+  "defect": "Addresses are looked up in an index, but a phone number is compared with every contact in the book, so the time grows with the square of the rows."
+}

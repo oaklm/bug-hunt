@@ -1,0 +1,11 @@
+--- a/hours/offices.py
++++ b/hours/offices.py
+@@ -10,6 +10,5 @@
+ 
+ def days_off(calendar, office, year):
+     """All days of a year on which an office is closed, apart from weekends."""
+-    days = calendar.common_days(year)
+-    days |= {date(year, month, day) for month, day in office.own_days}
+-    return days
++    own_days = {date(year, month, day) for month, day in office.own_days}
++    return calendar.common_days(year) | own_days

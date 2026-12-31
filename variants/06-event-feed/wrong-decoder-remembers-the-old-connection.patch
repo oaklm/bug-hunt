@@ -1,0 +1,20 @@
+--- a/feed/lines.py
++++ b/feed/lines.py
+@@ -1,12 +1,16 @@
++import codecs
++
++
+ class LineBuffer:
+     """Collects what comes in and gives it back line by line."""
+ 
+     def __init__(self):
+         self._rest = ""
++        self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+ 
+     def add(self, data):
+         """Take the next piece. Returns every line that is complete now."""
+-        self._rest += data.decode("utf-8", errors="replace")
++        self._rest += self._decoder.decode(data)
+         *lines, self._rest = self._rest.split("\n")
+         return lines
+ 

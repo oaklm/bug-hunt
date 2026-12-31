@@ -1,0 +1,7 @@
+{
+  "title": "The export misses tickets that exist",
+  "language": "javascript",
+  "level": "easy",
+  "kind": "off by one in pagination",
+  "defect": "The cursor of the next page names the extra ticket that was only read to see if there is another page, so that ticket is shown on no page."
+}

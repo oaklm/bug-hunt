@@ -1,0 +1,13 @@
+--- a/src/provider.js
++++ b/src/provider.js
+@@ -6,7 +6,9 @@
+ 
+ export function createProvider({ send, sleep = pause }) {
+   async function call(path, body) {
+-    const answer = await withRetry(() => send(post(path, body)), sleep);
++    // One request for all tries, so the provider can tell that it is the same one.
++    const request = post(path, body);
++    const answer = await withRetry(() => send(request), sleep);
+     if (answer.status === 402) throw new Refused('The card was refused.');
+     if (answer.status >= 400) throw new Error(`The payment provider answered ${answer.status}.`);
+     return answer.body;

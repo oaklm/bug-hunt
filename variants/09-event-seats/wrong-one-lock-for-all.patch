@@ -1,0 +1,21 @@
+--- a/src/locks.js
++++ b/src/locks.js
+@@ -10,14 +10,15 @@
+       return waiting.size;
+     },
+     async run(key, task) {
+-      const before = waiting.get(key);
++      const before = waiting.get('all');
+       let finish;
+-      waiting.set(key, new Promise((resolve) => { finish = resolve; }));
++      const own = new Promise((resolve) => { finish = resolve; });
++      waiting.set('all', own);
+       try {
+         await before;
+         return await task();
+       } finally {
+-        waiting.delete(key);
++        if (waiting.get('all') === own) waiting.delete('all');
+         finish();
+       }
+     },

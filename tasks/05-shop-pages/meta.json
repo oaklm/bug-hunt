@@ -1,0 +1,7 @@
+{
+  "title": "Some visitors see the price of somebody else",
+  "language": "javascript",
+  "level": "medium",
+  "kind": "cache that forgets a part of its key",
+  "defect": "Finished pages are kept by product, language and currency, although the price on them also depends on the contract of the customer."
+}

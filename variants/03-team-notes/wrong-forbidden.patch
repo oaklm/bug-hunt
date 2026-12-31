@@ -1,0 +1,18 @@
+--- a/src/notes.js
++++ b/src/notes.js
+@@ -1,5 +1,5 @@
+ import { requireRole } from './access.js';
+-import { badRequest, notFound } from './errors.js';
++import { badRequest, forbidden, notFound } from './errors.js';
+ 
+ const maxTitle = 120;
+ 
+@@ -41,6 +41,8 @@
+   const changes = {};
+   if (body.title !== undefined) changes.title = body.title;
+   if (body.text !== undefined) changes.text = body.text;
++  const old = store.noteById(params.note);
++  if (old && old.team !== params.team) throw forbidden();
+   const note = store.changeNote(params.note, changes, user);
+   if (!note) throw notFound();
+   return { status: 200, body: note };

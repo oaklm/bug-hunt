@@ -1,0 +1,25 @@
+--- a/search/words.py
++++ b/search/words.py
+@@ -1,9 +1,15 @@
+ import re
++import unicodedata
+ from dataclasses import dataclass
+ 
+-WORD = re.compile(r"\w+")
++# A letter can be followed by accents that are characters of their own.
++WORD = re.compile(r"(?:\w[\u0300-\u036f]*)+")
+ 
+ 
++def key_of(word):
++    return unicodedata.normalize("NFC", word.casefold())
++
++
+ @dataclass(frozen=True)
+ class Word:
+     key: str  # the form in which words are compared
+@@ -13,4 +19,4 @@
+ 
+ def words_in(text):
+     """The words of a text and where they stand in it."""
+-    return [Word(found.group().casefold(), found.start(), found.end()) for found in WORD.finditer(text)]
++    return [Word(key_of(found.group()), found.start(), found.end()) for found in WORD.finditer(text)]

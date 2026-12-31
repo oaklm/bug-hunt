@@ -1,0 +1,74 @@
+--- a/src/prices.js
++++ b/src/prices.js
+@@ -1,9 +1,14 @@
+-const percentOff = { trade: 20, partner: 35 };
++const percentOff = { none: 0, trade: 20, partner: 35 };
+ 
+-// The price of a product in cents for one customer, or for a guest.
+-export function priceFor(product, { currency, customer }, now) {
+-  const normal = product.prices[currency];
++export const contracts = Object.keys(percentOff);
++
++// The kind of contract that counts for a visitor now, or 'none'.
++export function contractOf({ customer }, now) {
+   const contract = customer?.contract;
+-  if (!contract || contract.until <= now) return normal;
+-  return Math.round((normal * (100 - (percentOff[contract.kind] ?? 0))) / 100);
++  return contract && contract.until > now && contracts.includes(contract.kind) ? contract.kind : 'none';
++}
++
++// The price of a product in cents with a kind of contract.
++export function priceFor(product, currency, contract) {
++  return Math.round((product.prices[currency] * (100 - percentOff[contract])) / 100);
+ }
+--- a/src/render.js
++++ b/src/render.js
+@@ -8,9 +8,9 @@
+ 
+ const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+ 
+-export function renderProduct(product, visitor, now) {
++export function renderProduct(product, visitor, contract) {
+   const text = words[visitor.language];
+-  const price = (priceFor(product, visitor, now) / 100).toFixed(2);
++  const price = (priceFor(product, visitor.currency, contract) / 100).toFixed(2);
+   return [
+     `<h1>${escape(product.names[visitor.language] ?? product.names.en)}</h1>`,
+     `<p>${text.price}: ${price} ${visitor.currency}</p>`,
+--- a/src/shop.js
++++ b/src/shop.js
+@@ -1,10 +1,12 @@
+ import { createCache } from './cache.js';
++import { contractOf, contracts } from './prices.js';
+ import { renderProduct } from './render.js';
+ import { currencies, describe, languages } from './visitors.js';
+ 
+ const tenMinutes = 10 * 60 * 1000;
+ 
+-const keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);
++// Everything that changes what is on a page.
++const keyOf = (id, language, currency, contract) => JSON.stringify([id, language, currency, contract]);
+ 
+ export function createShop({ warehouse, now = Date.now }) {
+   const pages = createCache({ keepFor: tenMinutes, now });
+@@ -12,14 +14,17 @@
+   return {
+     productPage(id, visitor) {
+       const known = describe(visitor);
+-      return pages.get(keyOf(id, known.language, known.currency), async () => {
++      const contract = contractOf(known, now());
++      return pages.get(keyOf(id, known.language, known.currency, contract), async () => {
+         const product = await warehouse.load(id);
+-        return renderProduct(product, known, now());
++        return renderProduct(product, known, contract);
+       });
+     },
+     productChanged(id) {
+       for (const language of languages) {
+-        for (const currency of currencies) pages.drop(keyOf(id, language, currency));
++        for (const currency of currencies) {
++          for (const contract of contracts) pages.drop(keyOf(id, language, currency, contract));
++        }
+       }
+     },
+   };

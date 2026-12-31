@@ -1,0 +1,14 @@
+--- a/src/notes.js
++++ b/src/notes.js
+@@ -41,9 +41,8 @@
+   const changes = {};
+   if (body.title !== undefined) changes.title = body.title;
+   if (body.text !== undefined) changes.text = body.text;
+-  const note = store.changeNote(params.note, changes, user);
+-  if (!note) throw notFound();
+-  return { status: 200, body: note };
++  const note = noteOfTeam(store, params);
++  return { status: 200, body: store.changeNote(note.id, changes, user) };
+ }
+ 
+ export function removeNote({ store, user, params }) {

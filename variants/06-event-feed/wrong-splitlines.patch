@@ -1,0 +1,28 @@
+--- a/feed/lines.py
++++ b/feed/lines.py
+@@ -2,18 +2,18 @@
+     """Collects what comes in and gives it back line by line."""
+ 
+     def __init__(self):
+-        self._rest = ""
++        self._rest = b""
+ 
+     def add(self, data):
+         """Take the next piece. Returns every line that is complete now."""
+-        self._rest += data.decode("utf-8", errors="replace")
+-        *lines, self._rest = self._rest.split("\n")
+-        return lines
++        self._rest += data
++        whole, _, self._rest = self._rest.rpartition(b"\n")
++        return whole.decode("utf-8", errors="replace").splitlines()
+ 
+     def finish(self):
+         """What is left when the server has closed the line."""
+-        rest, self._rest = self._rest, ""
+-        return [rest] if rest else []
++        rest, self._rest = self._rest, b""
++        return [rest.decode("utf-8", errors="replace")] if rest else []
+ 
+     def clear(self):
+-        self._rest = ""
++        self._rest = b""

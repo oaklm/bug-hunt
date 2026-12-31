@@ -1,0 +1,25 @@
+--- a/src/notes.js
++++ b/src/notes.js
+@@ -41,7 +41,7 @@
+   const changes = {};
+   if (body.title !== undefined) changes.title = body.title;
+   if (body.text !== undefined) changes.text = body.text;
+-  const note = store.changeNote(params.note, changes, user);
++  const note = store.changeNote(params.team, params.note, changes, user);
+   if (!note) throw notFound();
+   return { status: 200, body: note };
+ }
+--- a/src/store.js
++++ b/src/store.js
+@@ -26,9 +26,9 @@
+       return [...notes.values()].filter((note) => note.team === team).map((note) => ({ ...note }));
+     },
+     // Returns the note after the change, or nothing when there is no such note.
+-    changeNote(id, changes, by) {
++    changeNote(team, id, changes, by) {
+       const note = notes.get(id);
+-      if (!note) return undefined;
++      if (note?.team !== team) return undefined;
+       Object.assign(note, changes, { changedBy: by, changedAt: now() });
+       return { ...note };
+     },

@@ -1,0 +1,7 @@
+{
+  "title": "Somebody from another team changed a note",
+  "language": "javascript",
+  "level": "easy",
+  "kind": "wrong authorisation on one route",
+  "defect": "The PATCH route checks the role in the team from the address, but never that the note belongs to that team."
+}

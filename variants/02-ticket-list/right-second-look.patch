@@ -1,0 +1,23 @@
+--- a/src/pages.js
++++ b/src/pages.js
+@@ -1,16 +1,16 @@
+ import { decodeCursor, encodeCursor } from './cursor.js';
+ 
+ export function ticketPage(store, { status, limit, cursor }) {
+-  // One more than we show tells us whether there is another page.
+   const rows = store.find({
+     status,
+     after: cursor ? decodeCursor(cursor) : null,
+-    limit: limit + 1,
++    limit,
+   });
+   const last = rows.at(-1);
++  const more = last && store.find({ status, after: last, limit: 1 }).length > 0;
+   return {
+-    tickets: rows.slice(0, limit),
++    tickets: rows,
+     total: store.count({ status }),
+-    next: rows.length > limit ? encodeCursor(last) : null,
++    next: more ? encodeCursor(last) : null,
+   };
+ }

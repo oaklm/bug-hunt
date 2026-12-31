@@ -1,0 +1,7 @@
+{
+  "title": "Eight hours too many in two offices",
+  "language": "python",
+  "level": "hard",
+  "kind": "cause two files away from where it shows",
+  "defect": "days_off() adds the own days of an office with |= to the set that the calendar keeps for everybody, so they count for each office that comes after it."
+}

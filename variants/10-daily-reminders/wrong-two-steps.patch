@@ -1,0 +1,10 @@
+--- a/src/zone.js
++++ b/src/zone.js
+@@ -36,5 +36,6 @@
+ // The moment at which the clock in a zone shows this time.
+ export function instantOf(zone, { year, month, day, hour, minute }) {
+   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+-  return asUtc - offsetAt(zone, asUtc);
++  const guess = asUtc - offsetAt(zone, asUtc);
++  return asUtc - offsetAt(zone, guess);
+ }

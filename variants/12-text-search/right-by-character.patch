@@ -1,0 +1,29 @@
+--- a/search/words.py
++++ b/search/words.py
+@@ -1,9 +1,12 @@
+-import re
++import unicodedata
+ from dataclasses import dataclass
++from itertools import groupby
+ 
+-WORD = re.compile(r"\w+")
+ 
++def belongs_to_word(char):
++    return char.isalnum() or char == "_" or unicodedata.combining(char) > 0
+ 
++
+ @dataclass(frozen=True)
+ class Word:
+     key: str  # the form in which words are compared
+@@ -13,4 +16,10 @@
+ 
+ def words_in(text):
+     """The words of a text and where they stand in it."""
+-    return [Word(found.group().casefold(), found.start(), found.end()) for found in WORD.finditer(text)]
++    words = []
++    for inside, places in groupby(range(len(text)), key=lambda place: belongs_to_word(text[place])):
++        if inside:
++            places = list(places)
++            start, end = places[0], places[-1] + 1
++            words.append(Word(unicodedata.normalize("NFD", text[start:end].casefold()), start, end))
++    return words

@@ -1,0 +1,7 @@
+{
+  "title": "A file from another folder could be downloaded",
+  "language": "python",
+  "level": "medium",
+  "kind": "path traversal",
+  "defect": "The check that a path lies in the shared folder only compares the beginning of the text, so a folder next to it whose name starts the same way passes."
+}

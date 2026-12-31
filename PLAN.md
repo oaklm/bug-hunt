@@ -1,0 +1,23 @@
+# The plan, written before the first run
+
+31 December 2026. We wrote this down first, so nobody has to believe that we chose the rules after we saw the results. Changes after this date stand at the end with their reason.
+
+**The question.** Which low-cost models fix real bugs in a small project on their own, how long does it take, and what does it cost? We also want to know how far they are from two strong and expensive models.
+
+**Who asks.** OakLM sells eleven of the models in this test. That is a conflict of interest, and the reason for this page.
+
+**The tasks.** The twelve projects in `tasks/`, as they are in the commit that adds this file. We wrote them ourselves, each with one planted bug. No task is added, changed or left out because of a result. If a task turns out to be broken, we say so, fix it and run it again for every model.
+
+**The models.** All eleven that OakLM sells today, through its public API, as a customer gets them. Two that OakLM does not sell, as a yardstick: Claude Sonnet 5.6 and GPT-6.2 Sol, bought through a marketplace from Anthropic and OpenAI themselves.
+
+**The runs.** Every model gets every task three times, so 36 runs for each model. The same prompt, the same report, the same five tools and the same limits for all: 30 replies and 8 minutes. The models take turns in going first. Every model keeps its own default for thinking.
+
+**What counts as solved.** All hidden tests and all visible tests pass when the model stops or reaches a limit. Nothing else counts, also not a good explanation.
+
+**Errors.** A request that ends in 429 or 5xx is sent again and counted. If a model cannot be reached at all, we run that task again later and say so. A run that reaches a limit is a failure.
+
+**What we publish.** Every run with its diff, tokens, seconds, cost and the reason why it ended, also the bad ones. The table shows a range for each share, because 36 runs on 12 tasks cannot tell close models apart. We name no winner.
+
+**Prices.** Our own prices for the models we sell, and the maker's list price for the other two, on the day of the run. We paid the marketplace less than that for them. The extra charge that both makers take for writing to the cache is left out, so their real cost is a little higher than our figure.
+
+**No looking things up.** In our runs the container can only find the address of the API, so no command can search the web or load a package. We also keep every conversation and look through the commands.

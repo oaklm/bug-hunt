@@ -1,0 +1,19 @@
+--- a/share/paths.py
++++ b/share/paths.py
+@@ -1,6 +1,7 @@
+ """From the link in a request to a place on the disk, and back."""
+ 
+ import os
++from pathlib import Path
+ from urllib.parse import quote, unquote
+ 
+ from .errors import Forbidden, NotFound
+@@ -13,7 +14,7 @@
+         raise NotFound(link)
+     folder = os.path.realpath(folder)
+     path = os.path.realpath(os.path.join(folder, name))
+-    if not path.startswith(folder):
++    if not Path(path).is_relative_to(folder):
+         raise Forbidden(link)
+     return path
+ 

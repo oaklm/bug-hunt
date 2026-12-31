@@ -1,0 +1,11 @@
+--- a/hours/sheet.py
++++ b/hours/sheet.py
+@@ -10,7 +10,7 @@
+ def month_sheet(calendar, people, work, year, month, office=None):
+     chosen = [person for person in people if office in (None, person.office.name)]
+     rows = [f"{'Office':<12}{'Person':<8}{'Due':>8}{'Worked':>8}{'Balance':>9}"]
+-    for person in sorted(chosen, key=lambda one: (one.office.name, one.id)):
++    for person in sorted(chosen, key=lambda one: (len(one.office.own_days), one.office.name, one.id)):
+         balance = month_balance(calendar, person, work.get(person.id, {}), year, month)
+         rows.append(
+             f"{person.office.name:<12}{person.id:<8}{show(balance.due):>8}"

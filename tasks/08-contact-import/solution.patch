@@ -1,0 +1,49 @@
+--- a/contacts/book.py
++++ b/contacts/book.py
+@@ -1,4 +1,4 @@
+-from .clean import same_phone
++from .clean import phone_key
+ from .contact import Contact
+ 
+ 
+@@ -7,7 +7,9 @@
+ 
+     def __init__(self):
+         self.contacts = []
++        # The oldest contact for each address and number.
+         self._by_email = {}
++        self._by_phone = {}
+ 
+     def add(self, name, emails, phones):
+         """Put one row into the book. Returns True when it made a new contact."""
+@@ -19,14 +21,13 @@
+         self.contacts[place].add(name, emails, phones)
+         for email in emails:
+             self._by_email[email] = place
++        for phone in phones:
++            self._by_phone[phone_key(phone)] = place
+         return is_new
+ 
+     def _find(self, emails, phones):
+         """The place of the oldest contact that fits, or None."""
+         places = [self._by_email[email] for email in emails if email in self._by_email]
+-        if phones:
+-            for place, contact in enumerate(self.contacts):
+-                if any(same_phone(phone, known) for phone in phones for known in contact.phones):
+-                    places.append(place)
+-                    break
++        keys = [phone_key(phone) for phone in phones]
++        places += [self._by_phone[key] for key in keys if key in self._by_phone]
+         return min(places, default=None)
+--- a/contacts/clean.py
++++ b/contacts/clean.py
+@@ -15,6 +15,6 @@
+     return digits.removeprefix("00")
+ 
+ 
+-def same_phone(one, other):
+-    """With or without the country in front, the last nine digits decide."""
+-    return one[-9:] == other[-9:]
++def phone_key(digits):
++    """Equal for two numbers that are the same, with or without the country in front."""
++    return digits[-9:]

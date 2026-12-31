@@ -1,0 +1,14 @@
+--- a/search/words.py
++++ b/search/words.py
+@@ -1,4 +1,5 @@
+ import re
++import unicodedata
+ from dataclasses import dataclass
+ 
+ WORD = re.compile(r"\w+")
+@@ -13,4 +14,5 @@
+ 
+ def words_in(text):
+     """The words of a text and where they stand in it."""
++    text = unicodedata.normalize("NFC", text)
+     return [Word(found.group().casefold(), found.start(), found.end()) for found in WORD.finditer(text)]

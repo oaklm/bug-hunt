@@ -1,0 +1,34 @@
+--- a/src/provider.js
++++ b/src/provider.js
+@@ -1,3 +1,4 @@
++import { randomUUID } from 'node:crypto';
+ import { Refused } from './errors.js';
+ import { post } from './request.js';
+ import { withRetry } from './retry.js';
+@@ -6,7 +7,8 @@
+ 
+ export function createProvider({ send, sleep = pause }) {
+   async function call(path, body) {
+-    const answer = await withRetry(() => send(post(path, body)), sleep);
++    const key = randomUUID();
++    const answer = await withRetry(() => send(post(path, body, key)), sleep);
+     if (answer.status === 402) throw new Refused('The card was refused.');
+     if (answer.status >= 400) throw new Error(`The payment provider answered ${answer.status}.`);
+     return answer.body;
+--- a/src/request.js
++++ b/src/request.js
+@@ -1,12 +1,10 @@
+-import { randomUUID } from 'node:crypto';
+-
+-export function post(path, body) {
++export function post(path, body, key) {
+   return {
+     method: 'POST',
+     path,
+     headers: {
+       'Content-Type': 'application/json',
+-      'Idempotency-Key': randomUUID(),
++      'Idempotency-Key': key,
+     },
+     body: JSON.stringify(body),
+   };

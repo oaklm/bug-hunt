@@ -1,0 +1,25 @@
+--- a/search/library.py
++++ b/search/library.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++from unicodedata import normalize
+ 
+ from .index import Index
+ from .marks import mark
+@@ -20,6 +21,7 @@
+     def add(self, id, text):
+         """Add a text. One with the same id is replaced."""
+         self.remove(id)
++        text = normalize("NFC", text)
+         self._texts[id] = text
+         self._index.add(id, text)
+ 
+@@ -32,7 +34,7 @@
+         return self._texts[id]
+ 
+     def find(self, query):
+-        phrases = [self._index.find(phrase) for phrase in parse(query)]
++        phrases = [self._index.find(phrase) for phrase in parse(normalize("NFC", query))]
+         if not phrases:
+             return []
+         hits = []

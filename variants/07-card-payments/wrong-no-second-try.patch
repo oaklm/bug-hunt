@@ -1,0 +1,11 @@
+--- a/src/retry.js
++++ b/src/retry.js
+@@ -11,7 +11,7 @@
+     try {
+       answer = await attempt();
+     } catch {
+-      answer = null;
++      throw new Unclear('The payment provider gave no clear answer.');
+     }
+     if (answer && !isTemporary(answer)) return answer;
+     if (tries === waits.length) throw new Unclear('The payment provider gave no clear answer.');

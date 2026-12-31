@@ -1,0 +1,11 @@
+--- a/share/paths.py
++++ b/share/paths.py
+@@ -13,7 +13,7 @@
+         raise NotFound(link)
+     folder = os.path.realpath(folder)
+     path = os.path.realpath(os.path.join(folder, name))
+-    if not path.startswith(folder):
++    if os.path.relpath(path, folder).startswith(".."):
+         raise Forbidden(link)
+     return path
+ 

@@ -1,0 +1,7 @@
+{
+  "title": "Reminders come an hour off on single days",
+  "language": "javascript",
+  "level": "hard",
+  "kind": "daylight saving",
+  "defect": "Local time is turned into UTC with the offset of a moment that is some hours away from the right one, so the hours around a change of the clocks get the wrong offset."
+}

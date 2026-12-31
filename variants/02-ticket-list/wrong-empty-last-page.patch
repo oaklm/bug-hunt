@@ -1,0 +1,17 @@
+--- a/src/pages.js
++++ b/src/pages.js
+@@ -5,12 +5,12 @@
+   const rows = store.find({
+     status,
+     after: cursor ? decodeCursor(cursor) : null,
+-    limit: limit + 1,
++    limit,
+   });
+   const last = rows.at(-1);
+   return {
+     tickets: rows.slice(0, limit),
+     total: store.count({ status }),
+-    next: rows.length > limit ? encodeCursor(last) : null,
++    next: rows.length === limit ? encodeCursor(last) : null,
+   };
+ }

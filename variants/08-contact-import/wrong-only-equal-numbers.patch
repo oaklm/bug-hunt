@@ -1,0 +1,33 @@
+--- a/contacts/book.py
++++ b/contacts/book.py
+@@ -1,4 +1,3 @@
+-from .clean import same_phone
+ from .contact import Contact
+ 
+ 
+@@ -8,6 +7,7 @@
+     def __init__(self):
+         self.contacts = []
+         self._by_email = {}
++        self._by_phone = {}
+ 
+     def add(self, name, emails, phones):
+         """Put one row into the book. Returns True when it made a new contact."""
+@@ -19,14 +19,12 @@
+         self.contacts[place].add(name, emails, phones)
+         for email in emails:
+             self._by_email[email] = place
++        for phone in phones:
++            self._by_phone[phone] = place
+         return is_new
+ 
+     def _find(self, emails, phones):
+         """The place of the oldest contact that fits, or None."""
+         places = [self._by_email[email] for email in emails if email in self._by_email]
+-        if phones:
+-            for place, contact in enumerate(self.contacts):
+-                if any(same_phone(phone, known) for phone in phones for known in contact.phones):
+-                    places.append(place)
+-                    break
++        places.extend(self._by_phone[phone] for phone in phones if phone in self._by_phone)
+         return min(places, default=None)

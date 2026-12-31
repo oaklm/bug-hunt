@@ -1,0 +1,19 @@
+--- a/src/locks.js
++++ b/src/locks.js
+@@ -12,12 +12,14 @@
+     async run(key, task) {
+       const before = waiting.get(key);
+       let finish;
+-      waiting.set(key, new Promise((resolve) => { finish = resolve; }));
++      const own = new Promise((resolve) => { finish = resolve; });
++      waiting.set(key, own);
+       try {
+         await before;
+         return await task();
+       } finally {
+-        waiting.delete(key);
++        // Somebody else may wait behind this task by now. Then the entry is theirs.
++        if (waiting.get(key) === own) waiting.delete(key);
+         finish();
+       }
+     },

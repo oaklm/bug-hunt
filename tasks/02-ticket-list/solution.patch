@@ -1,0 +1,16 @@
+--- a/src/pages.js
++++ b/src/pages.js
+@@ -7,10 +7,10 @@
+     after: cursor ? decodeCursor(cursor) : null,
+     limit: limit + 1,
+   });
+-  const last = rows.at(-1);
++  const tickets = rows.slice(0, limit);
+   return {
+-    tickets: rows.slice(0, limit),
++    tickets,
+     total: store.count({ status }),
+-    next: rows.length > limit ? encodeCursor(last) : null,
++    next: rows.length > limit ? encodeCursor(tickets.at(-1)) : null,
+   };
+ }

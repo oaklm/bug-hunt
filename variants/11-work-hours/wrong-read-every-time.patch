@@ -1,0 +1,10 @@
+--- a/hours/calendar.py
++++ b/hours/calendar.py
+@@ -6,6 +6,4 @@
+         self._years = {}
+ 
+     def common_days(self, year):
+-        if year not in self._years:
+-            self._years[year] = set(self._load(year))
+-        return self._years[year]
++        return set(self._load(year))
