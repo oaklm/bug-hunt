@@ -36,6 +36,14 @@ The cost of a fix includes the runs that fixed nothing. The models we sell count
 
 Every run is in [`results/`](results), with its conversation, diff, tokens and seconds. The same results as a page: https://oaklm.com/bug-hunt
 
+### Explained the bug, and still failed it
+
+In task 10 a daily reminder comes an hour off on single Sundays, because the code turns local time into UTC with the offset of a moment some hours away. `deepseek-v4-pro-0813` and `glm-5.4` both explained this correctly, both repaired the days in the report, and both said that it was fixed.
+
+But in autumn one hour exists twice, and the README of that project says that the first one counts. Both fixes take the second one: `daily 02:00` in CET on 26 October 2025 comes at 01:00 UTC and not at 00:00 UTC. Only one hidden test noticed it, the one that walks through every half hour around each change of the clocks. Both diffs are in `results/oaklm.jsonl`, and the test is in `tasks/10-daily-reminders/hidden`. `glm-5.3` ran into the limit of eight minutes on the same task.
+
+So read the rules of a project again before you believe a good explanation, also when it comes from a strong model.
+
 ## Repeat it
 
 You need Docker and a key for an API that is compatible with OpenAI Chat Completions, with streaming and tools.
