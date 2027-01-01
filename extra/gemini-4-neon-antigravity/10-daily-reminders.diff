@@ -1,0 +1,68 @@
+--- src/next.js
++++ src/next.js
+@@ -5,7 +5,7 @@
+ export function nextRun(rule, zone, after) {
+   const { days, hour, minute } = parseRule(rule);
+   const today = localTime(zone, after);
+-  for (let ahead = 0; ; ahead += 1) {
++  for (let ahead = -1; ; ahead += 1) {
+     // Only a calendar date, so UTC keeps every day at the same length.
+     const date = new Date(Date.UTC(today.year, today.month - 1, today.day + ahead));
+     if (!days.includes(date.getUTCDay())) continue;
+--- src/zone.js
++++ src/zone.js
+@@ -33,8 +33,15 @@
+   return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(instant / 1000) * 1000;
+ }
+ 
++const dayMs = 24 * 60 * 60 * 1000;
++
+ // The moment at which the clock in a zone shows this time.
+ export function instantOf(zone, { year, month, day, hour, minute }) {
+   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+-  return asUtc - offsetAt(zone, asUtc);
++  const before = offsetAt(zone, asUtc - dayMs);
++  const after = offsetAt(zone, asUtc + dayMs);
++  const first = asUtc - before;
++  if (before === after || offsetAt(zone, first) === before) return first;
++  const second = asUtc - after;
++  return offsetAt(zone, second) === after ? second : first;
+ }
+--- tests/reminders.test.js
++++ tests/reminders.test.js
+@@ -40,3 +40,35 @@
+   planner.tick();
+   assert.deepEqual(sent, ['early', 'late', 'early']);
+ });
++
++test('times near clock changes stay on the right local hour', () => {
++  // EST5EDT springs forward on 8 March 2026 at 02:00 EST -> 03:00 EDT (07:00Z).
++  assert.equal(next('daily 05:30', 'EST5EDT', '2026-03-07T10:30Z'), '2026-03-08T09:30:00.000Z');
++  assert.equal(next('daily 08:00', 'EST5EDT', '2026-03-07T13:00Z'), '2026-03-08T12:00:00.000Z');
++  // EST5EDT falls back on 2 November 2025 at 02:00 EDT -> 01:00 EST (06:00Z).
++  assert.equal(next('daily 05:30', 'EST5EDT', '2025-11-01T09:30Z'), '2025-11-02T10:30:00.000Z');
++  assert.equal(next('daily 08:00', 'EST5EDT', '2025-11-01T12:00Z'), '2025-11-02T13:00:00.000Z');
++  // CET springs forward on 29 March 2026 at 02:00 CET -> 03:00 CEST (01:00Z).
++  assert.equal(next('daily 01:15', 'CET', '2026-03-28T00:15Z'), '2026-03-29T00:15:00.000Z');
++});
++
++test('skipped times shift by the jump size', () => {
++  assert.equal(next('daily 02:30', 'EST5EDT', '2026-03-08T06:00Z'), '2026-03-08T07:30:00.000Z');
++  assert.equal(next('daily 02:00', 'EST5EDT', '2026-03-08T06:00Z'), '2026-03-08T07:00:00.000Z');
++  assert.equal(next('daily 03:00', 'EST5EDT', '2026-03-08T06:00Z'), '2026-03-08T07:00:00.000Z');
++  assert.equal(next('daily 02:30', 'CET', '2026-03-29T00:00Z'), '2026-03-29T01:30:00.000Z');
++  // Australia/Lord_Howe jumps 30 minutes: 02:00 +10:30 -> 02:30 +11:00 (2026-10-03T15:30Z).
++  assert.equal(next('daily 02:15', 'Australia/Lord_Howe', '2026-10-03T15:00Z'), '2026-10-03T15:45:00.000Z');
++  // America/Scoresbysund jumps across midnight: 23:00 -> 00:00 next day (2026-03-29T01:00Z).
++  assert.equal(next('daily 23:30', 'America/Scoresbysund', '2026-03-29T01:15Z'), '2026-03-29T01:30:00.000Z');
++});
++
++test('repeated times count the first occurrence only', () => {
++  // EST5EDT 01:30 happens at 05:30Z (EDT) and 06:30Z (EST) on 2 November 2025.
++  assert.equal(next('daily 01:30', 'EST5EDT', '2025-11-02T04:30Z'), '2025-11-02T05:30:00.000Z');
++  assert.equal(next('daily 01:30', 'EST5EDT', '2025-11-02T05:30Z'), '2025-11-03T06:30:00.000Z');
++  assert.equal(next('daily 01:30', 'EST5EDT', '2025-11-02T06:15Z'), '2025-11-03T06:30:00.000Z');
++  // CET 02:30 happens at 00:30Z (CEST) and 01:30Z (CET) on 25 October 2026.
++  assert.equal(next('daily 02:30', 'CET', '2026-10-24T23:30Z'), '2026-10-25T00:30:00.000Z');
++  assert.equal(next('daily 02:30', 'CET', '2026-10-25T00:30Z'), '2026-10-26T01:30:00.000Z');
++});

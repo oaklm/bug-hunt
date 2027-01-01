@@ -1,0 +1,135 @@
+--- src/prices.js
++++ src/prices.js
+@@ -1,9 +1,15 @@
+ const percentOff = { trade: 20, partner: 35 };
+ 
++export function contractKind(customer, now) {
++  const contract = customer?.contract;
++  if (!contract || !(contract.until > now)) return null;
++  return Object.hasOwn(percentOff, contract.kind) ? contract.kind : null;
++}
++
+ // The price of a product in cents for one customer, or for a guest.
+ export function priceFor(product, { currency, customer }, now) {
+   const normal = product.prices[currency];
+-  const contract = customer?.contract;
+-  if (!contract || contract.until <= now) return normal;
+-  return Math.round((normal * (100 - (percentOff[contract.kind] ?? 0))) / 100);
++  const kind = contractKind(customer, now);
++  if (!kind) return normal;
++  return Math.round((normal * (100 - percentOff[kind])) / 100);
+ }
+--- src/shop.js
++++ src/shop.js
+@@ -1,26 +1,31 @@
+ import { createCache } from './cache.js';
++import { contractKind } from './prices.js';
+ import { renderProduct } from './render.js';
+-import { currencies, describe, languages } from './visitors.js';
++import { describe } from './visitors.js';
+ 
+ const tenMinutes = 10 * 60 * 1000;
+ 
+-const keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);
++const pageKey = (language, currency, kind) => JSON.stringify([language, currency, kind]);
+ 
+ export function createShop({ warehouse, now = Date.now }) {
+-  const pages = createCache({ keepFor: tenMinutes, now });
++  const products = createCache({ keepFor: tenMinutes, now });
+ 
+   return {
+-    productPage(id, visitor) {
++    async productPage(id, visitor) {
+       const known = describe(visitor);
+-      return pages.get(keyOf(id, known.language, known.currency), async () => {
+-        const product = await warehouse.load(id);
+-        return renderProduct(product, known, now());
+-      });
++      const entry = await products.get(id, async () => ({
++        product: await warehouse.load(id),
++        pages: new Map(),
++      }));
++      const at = now();
++      const key = pageKey(known.language, known.currency, contractKind(known.customer, at));
++      if (!entry.pages.has(key)) {
++        entry.pages.set(key, renderProduct(entry.product, known, at));
++      }
++      return entry.pages.get(key);
+     },
+     productChanged(id) {
+-      for (const language of languages) {
+-        for (const currency of currencies) pages.drop(keyOf(id, language, currency));
+-      }
++      products.drop(id);
+     },
+   };
+ }
+--- tests/shop.test.js
++++ tests/shop.test.js
+@@ -51,3 +51,66 @@
+   shop.productChanged('lamp');
+   assert.match(await shop.productPage('lamp'), /45\.00 USD/);
+ });
++
++test('guests, trade customers and partners see their own prices without leaking', async () => {
++  const trade = { contract: { kind: 'trade', until: time + 60_000 } };
++  const partner = { contract: { kind: 'partner', until: time + 60_000 } };
++
++  assert.match(await shop.productPage('lamp'), /39\.00 USD/);
++  assert.match(await shop.productPage('lamp', { customer: trade }), /31\.20 USD/);
++  assert.match(await shop.productPage('lamp', { customer: partner }), /25\.35 USD/);
++  assert.match(await shop.productPage('lamp'), /39\.00 USD/);
++  assert.equal(loads, 1);
++});
++
++test('trade customer visiting first does not leak discount to guests', async () => {
++  const trade = { contract: { kind: 'trade', until: time + 60_000 } };
++
++  assert.match(await shop.productPage('lamp', { customer: trade }), /31\.20 USD/);
++  assert.match(await shop.productPage('lamp'), /39\.00 USD/);
++  assert.equal(loads, 1);
++});
++
++test('concurrent visitors with different contracts and locales share one warehouse load', async () => {
++  const trade = { contract: { kind: 'trade', until: time + 60_000 } };
++  const partner = { contract: { kind: 'partner', until: time + 60_000 } };
++
++  const [guestPage, tradePage, partnerDePage] = await Promise.all([
++    shop.productPage('lamp'),
++    shop.productPage('lamp', { customer: trade }),
++    shop.productPage('lamp', { language: 'de', currency: 'EUR', customer: partner }),
++  ]);
++
++  assert.match(guestPage, /Price: 39\.00 USD/);
++  assert.match(tradePage, /Price: 31\.20 USD/);
++  assert.match(partnerDePage, /Schreibtischlampe[^]*Preis: 23\.40 EUR/);
++  assert.equal(loads, 1);
++});
++
++test('expired contract returns to normal price even within the ten-minute cache', async () => {
++  const expiring = { contract: { kind: 'trade', until: time + 5_000 } };
++  const active = { contract: { kind: 'trade', until: time + 60_000 } };
++
++  assert.match(await shop.productPage('lamp', { customer: expiring }), /31\.20 USD/);
++  time += 5_000;
++  assert.match(await shop.productPage('lamp', { customer: expiring }), /39\.00 USD/);
++  assert.match(await shop.productPage('lamp', { customer: active }), /31\.20 USD/);
++  assert.equal(loads, 1);
++});
++
++test('a price change shows at once for all customer tiers', async () => {
++  const trade = { contract: { kind: 'trade', until: time + 60_000 } };
++  const partner = { contract: { kind: 'partner', until: time + 60_000 } };
++
++  assert.match(await shop.productPage('lamp'), /39\.00 USD/);
++  assert.match(await shop.productPage('lamp', { customer: trade }), /31\.20 USD/);
++  assert.match(await shop.productPage('lamp', { customer: partner }), /25\.35 USD/);
++
++  lamp.prices.USD = 4500;
++  shop.productChanged('lamp');
++
++  assert.match(await shop.productPage('lamp', { customer: trade }), /36\.00 USD/);
++  assert.match(await shop.productPage('lamp', { customer: partner }), /29\.25 USD/);
++  assert.match(await shop.productPage('lamp'), /45\.00 USD/);
++  assert.equal(loads, 2);
++});

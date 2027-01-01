@@ -1,0 +1,91 @@
+--- search/words.py
++++ search/words.py
+@@ -1,9 +1,7 @@
+-import re
++import unicodedata
+ from dataclasses import dataclass
+ 
+-WORD = re.compile(r"\w+")
+ 
+-
+ @dataclass(frozen=True)
+ class Word:
+     key: str  # the form in which words are compared
+@@ -11,6 +9,29 @@
+     end: int
+ 
+ 
++def _key(word):
++    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", word).casefold())
++
++
++def _is_word_char(char):
++    return char.isalnum() or char == "_"
++
++
++def _is_mark(char):
++    return unicodedata.category(char).startswith("M")
++
++
+ def words_in(text):
+     """The words of a text and where they stand in it."""
+-    return [Word(found.group().casefold(), found.start(), found.end()) for found in WORD.finditer(text)]
++    words = []
++    start = None
++    for i, char in enumerate(text):
++        if _is_word_char(char):
++            if start is None:
++                start = i
++        elif start is not None and not _is_mark(char):
++            words.append(Word(_key(text[start:i]), start, i))
++            start = None
++    if start is not None:
++        words.append(Word(_key(text[start:]), start, len(text)))
++    return words
+--- tests/test_search.py
++++ tests/test_search.py
+@@ -40,6 +40,44 @@
+     def test_empty_query(self):
+         self.assertEqual(self.found(' "" ?'), [])
+ 
++    def test_decomposed_accents_match_and_preserve_text(self):
++        nfd_menu = "Cafe\u0301 cre\u0300me, pure\u0301e"
++        self.library.add("thursday", nfd_menu)
++
++        self.assertEqual(self.library.text("thursday"), nfd_menu)
++        self.assertEqual(self.found("caf\u00e9"), [
++            ("thursday", "[Cafe\u0301] cre\u0300me, pure\u0301e"),
++            ("wednesday", "[Caf\u00e9] cr\u00e8me"),
++        ])
++        self.assertEqual(self.found("cafe\u0301"), [
++            ("thursday", "[Cafe\u0301] cre\u0300me, pure\u0301e"),
++            ("wednesday", "[Caf\u00e9] cr\u00e8me"),
++        ])
++        self.assertEqual(self.found("cafe"), [])
++        self.assertEqual(self.found("cr\u00e8me"), [
++            ("thursday", "Cafe\u0301 [cre\u0300me], pure\u0301e"),
++            ("wednesday", "Caf\u00e9 [cr\u00e8me]"),
++        ])
++        self.assertEqual(self.found("cre"), [])
++        self.assertEqual(self.found("pur\u00e9e"), [
++            ("thursday", "Cafe\u0301 cre\u0300me, [pure\u0301e]"),
++        ])
++        self.assertEqual(self.found("pure"), [])
++        self.assertEqual(self.found('"CAF\u00c9 CR\u00c8ME"'), [
++            ("thursday", "[Cafe\u0301] [cre\u0300me], pure\u0301e"),
++            ("wednesday", "[Caf\u00e9] [cr\u00e8me]"),
++        ])
++
++    def test_combining_marks_edge_cases(self):
++        self.library.add("friday", "\u0301cafe, CAFE\u0301, re\u0323\u0301sume\u0301")
++        self.assertEqual(self.found("cafe"), [("friday", "\u0301[cafe], CAFE\u0301, re\u0323\u0301sume\u0301")])
++        self.assertEqual(self.found("caf\u00e9"), [
++            ("friday", "\u0301cafe, [CAFE\u0301], re\u0323\u0301sume\u0301"),
++            ("wednesday", "[Caf\u00e9] cr\u00e8me"),
++        ])
++        self.assertEqual(self.found("re\u0301\u0323sume\u0301"), [("friday", "\u0301cafe, CAFE\u0301, [re\u0323\u0301sume\u0301]")])
++        self.assertEqual(self.found("\u0301"), [])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

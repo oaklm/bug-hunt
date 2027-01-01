@@ -30,7 +30,7 @@ One round on 31 December 2026 and 1 January 2027: every model got each bug once,
 
 Eight of the thirteen fixed everything, so this test was too easy to tell the strong ones apart. It says more about price and time than about skill: between those eight, the cost of a fix differs by up to 76 times. The interval only says how far chance could move a share if the tasks were a random draw, and they are not, because we picked them.
 
-`gemini-4-neon` stands last because it did not get every bug. Google's own filter refused the report of task 04, and we left out four others because of their cost, see the end of [PLAN.md](PLAN.md).
+`gemini-4-neon` stands last because it did not get every bug here, and not because of a bad result: it fixed all seven that it got. Google's own filter refused the report of task 04, and we left out four others because of their cost, see the end of [PLAN.md](PLAN.md). On 1 January 2027 we gave it these five in Google's own coding app, Antigravity, with the same projects and reports. The hidden tests passed on all five fixes, which are in [`extra/`](extra/gemini-4-neon-antigravity). That is another agent at a high thinking level, so it does not count in the table.
 
 The cost of a fix includes the runs that fixed nothing. The models we sell count at our own prices, and the two others at the list prices of OpenAI and Anthropic. Seconds leave out the waiting for a busy provider.
 

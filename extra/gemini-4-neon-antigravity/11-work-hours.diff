@@ -1,0 +1,53 @@
+--- hours/calendar.py
++++ hours/calendar.py
+@@ -7,5 +7,5 @@
+ 
+     def common_days(self, year):
+         if year not in self._years:
+-            self._years[year] = set(self._load(year))
+-        return self._years[year]
++            self._years[year] = frozenset(self._load(year))
++        return set(self._years[year])
+--- hours/offices.py
++++ hours/offices.py
+@@ -10,6 +10,4 @@
+ 
+ def days_off(calendar, office, year):
+     """All days of a year on which an office is closed, apart from weekends."""
+-    days = calendar.common_days(year)
+-    days |= {date(year, month, day) for month, day in office.own_days}
+-    return days
++    return calendar.common_days(year) | {date(year, month, day) for month, day in office.own_days}
+--- tests/test_sheet.py
++++ tests/test_sheet.py
+@@ -36,6 +36,30 @@
+         self.assertEqual([line.split()[1] for line in sheet.splitlines()[1:]], ["P-05", "P-02", "P-09"])
+         self.assertEqual(len(month_sheet(calendar(), people, {}, 2026, 6, office="Oak").splitlines()), 3)
+ 
++    def test_office_day_off_does_not_leak_to_other_offices(self):
++        loads = []
++
++        def load(year):
++            loads.append(year)
++            return [date(year, 1, 1), date(year, 5, 1), date(year, 12, 25)]
++
++        cal = Calendar(load)
++        cedar = Office("Cedar")
++        people = [
++            Person("P-03", BIRCH),
++            Person("P-11", cedar),
++            Person("P-14", cedar, plan=(480, 480, 480, 0, 480, 0, 0)),
++            Person("P-01", OAK),
++        ]
++        all_offices = month_sheet(cal, people, {}, 2026, 5)
++        due_by_person = {line.split()[1]: line.split()[2] for line in all_offices.splitlines()[1:]}
++        self.assertEqual(due_by_person, {"P-03": "152:00", "P-11": "160:00", "P-14": "128:00", "P-01": "160:00"})
++
++        cedar_only = month_sheet(cal, people, {}, 2026, 5, office="Cedar")
++        cedar_due = {line.split()[1]: line.split()[2] for line in cedar_only.splitlines()[1:]}
++        self.assertEqual(cedar_due, {"P-11": "160:00", "P-14": "128:00"})
++        self.assertEqual(loads, [2026])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

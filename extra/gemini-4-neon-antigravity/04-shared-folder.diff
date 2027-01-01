@@ -1,0 +1,67 @@
+--- share/paths.py
++++ share/paths.py
+@@ -13,7 +13,11 @@
+         raise NotFound(link)
+     folder = os.path.realpath(folder)
+     path = os.path.realpath(os.path.join(folder, name))
+-    if not path.startswith(folder):
++    try:
++        inside = os.path.commonpath([folder, path]) == folder
++    except ValueError:
++        inside = False
++    if not inside:
+         raise Forbidden(link)
+     return path
+ 
+--- tests/test_share.py
++++ tests/test_share.py
+@@ -41,6 +41,49 @@
+         self.assertEqual(self.app.handle("POST", "/hello.txt").status, 405)
+         self.assertEqual(self.app.handle("GET", "/../../../../../../etc/hosts").status, 403)
+ 
++    def test_blocks_sibling_folder_with_shared_prefix(self):
++        sibling = f"{self.folder}-internal"
++        os.makedirs(sibling)
++        with open(os.path.join(sibling, "salaries.csv"), "wb") as file:
++            file.write(b"alice,100\n")
++
++        for link in (
++            "/../share-internal",
++            "/../share-internal/salaries.csv",
++            "/%2e%2e/share-internal/salaries.csv",
++            "/offers/../../share-internal/salaries.csv",
++            "/../share-internal/missing.csv",
++        ):
++            self.assertEqual(self.app.handle("GET", link).status, 403, link)
++
++    def test_symlinks_inside_and_outside_folder(self):
++        sibling = f"{self.folder}-internal"
++        os.makedirs(sibling)
++        secret = os.path.join(sibling, "salaries.csv")
++        with open(secret, "wb") as file:
++            file.write(b"alice,100\n")
++
++        os.symlink(os.path.join(self.folder, "hello.txt"), os.path.join(self.folder, "good-link"))
++        os.symlink(secret, os.path.join(self.folder, "bad-link"))
++        os.symlink(sibling, os.path.join(self.folder, "bad-dir"))
++
++        self.assertEqual(self.app.handle("GET", "/good-link").body, b"Hello")
++        self.assertEqual(self.app.handle("GET", "/bad-link").status, 403)
++        self.assertEqual(self.app.handle("GET", "/bad-dir").status, 403)
++        self.assertEqual(self.app.handle("GET", "/bad-dir/salaries.csv").status, 403)
++
++    def test_odd_customer_names_keep_working(self):
++        os.makedirs(os.path.join(self.folder, "share-internal"))
++        for name, body in (
++            ("..notes.txt", b"dots start"),
++            ("report..2026.csv", b"dots middle"),
++            ("trailing..", b"dots end"),
++            ("share-internal/public.txt", b"inside"),
++        ):
++            self.write(name, body)
++            response = self.app.handle("GET", f"/{name}")
++            self.assertEqual((response.status, response.body), (200, body), name)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
