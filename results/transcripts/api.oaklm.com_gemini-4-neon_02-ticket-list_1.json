@@ -1,0 +1,270 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hello,\n\nthe CSV export that I make every Monday has fewer tickets than the counter above the list. This week the counter says 312 and the file has 300.\n\nOne of the missing ones is ticket 287. It exists, I can open it by its number, and nobody touched it for days. When I scroll down the list in the browser it is not there either.\n\nA small customer with 20 tickets gets a complete file, so I did not notice for a while.\n\nCould you have a look before next Monday?"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_5e7bceb868684598bf88395bdf2a90a6",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_5e7bceb868684598bf88395bdf2a90a6",
+    "content": "README.md\npackage.json\nsrc/api.js\nsrc/cursor.js\nsrc/export.js\nsrc/pages.js\nsrc/store.js\ntests/tickets.test.js"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_153204b8674a4bd4a2dc647eb8fea6dc",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"README.md\"}"
+        }
+      },
+      {
+        "id": "call_4f6a9022b6a1491795cef10aeadd46c7",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"package.json\"}"
+        }
+      },
+      {
+        "id": "call_f170bad880d0436cbb15f0cf726537d6",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/api.js\"}"
+        }
+      },
+      {
+        "id": "call_c0f51e1f4b3747efb86fec43e3376004",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/cursor.js\"}"
+        }
+      },
+      {
+        "id": "call_da598b0cfaba4e7db7fe6d4db5087bf3",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/export.js\"}"
+        }
+      },
+      {
+        "id": "call_4ebbefc6697e40dba125ec223eb41f44",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/pages.js\"}"
+        }
+      },
+      {
+        "id": "call_fc1e349da1a146f68b68c93398336045",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/store.js\"}"
+        }
+      },
+      {
+        "id": "call_97205e39a3674974bf9839227aa8f6f6",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"tests/tickets.test.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_153204b8674a4bd4a2dc647eb8fea6dc",
+    "content": "# Ticket list\n\nThe list of support tickets, a page at a time, and the CSV export on top of it.\n\n- Newest change first. Tickets with the same time are sorted by number, highest first.\n- `GET /tickets?status=open&limit=25&cursor=…` answers `{ tickets, total, next }`. `total` counts every ticket with that status. `next` is the cursor of the following page, or `null` on the last one.\n- `limit` goes from 1 to 100 and is 25 without a value.\n- Tickets that arrive while somebody reads through the pages do not move the later pages.\n\nRun the tests with `npm test`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4f6a9022b6a1491795cef10aeadd46c7",
+    "content": "{\n  \"name\": \"ticket-list\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test \\\"tests/*.test.js\\\"\" }\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_f170bad880d0436cbb15f0cf726537d6",
+    "content": "import { ticketPage } from './pages.js';\n\nconst statuses = new Set(['open', 'waiting', 'closed']);\n\nconst problem = (error) => ({ status: 400, body: { error } });\n\nexport function createApi(store) {\n  return {\n    // `query` holds the values from the address, so all of them are text.\n    getTickets(query = {}) {\n      const limit = query.limit === undefined ? 25 : Number(query.limit);\n      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {\n        return problem('The limit has to be a number from 1 to 100.');\n      }\n      if (query.status !== undefined && !statuses.has(query.status)) {\n        return problem('This status does not exist.');\n      }\n      try {\n        return { status: 200, body: ticketPage(store, { ...query, limit }) };\n      } catch (error) {\n        if (error instanceof RangeError) return problem(error.message);\n        throw error;\n      }\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_c0f51e1f4b3747efb86fec43e3376004",
+    "content": "// A cursor names a place in the list: the time and the number of a ticket.\n\nexport function encodeCursor({ changedAt, number }) {\n  return Buffer.from(JSON.stringify([changedAt, number])).toString('base64url');\n}\n\nexport function decodeCursor(text) {\n  try {\n    const [changedAt, number] = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));\n    if (Number.isFinite(changedAt) && Number.isFinite(number)) return { changedAt, number };\n  } catch {\n    // Falls through to the error below.\n  }\n  throw new RangeError('This cursor is not valid.');\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_da598b0cfaba4e7db7fe6d4db5087bf3",
+    "content": "const cell = (value) => `\"${String(value).replaceAll('\"', '\"\"')}\"`;\n\n// Every ticket with a status as CSV, read through the same pages as the list.\nexport function exportCsv(api, { status } = {}) {\n  const lines = ['number,status,subject'];\n  let cursor;\n  do {\n    const query = { ...(status && { status }), ...(cursor && { cursor }) };\n    const { body } = api.getTickets(query);\n    for (const ticket of body.tickets) {\n      lines.push([ticket.number, ticket.status, cell(ticket.subject)].join(','));\n    }\n    cursor = body.next;\n  } while (cursor);\n  return `${lines.join('\\n')}\\n`;\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4ebbefc6697e40dba125ec223eb41f44",
+    "content": "import { decodeCursor, encodeCursor } from './cursor.js';\n\nexport function ticketPage(store, { status, limit, cursor }) {\n  // One more than we show tells us whether there is another page.\n  const rows = store.find({\n    status,\n    after: cursor ? decodeCursor(cursor) : null,\n    limit: limit + 1,\n  });\n  const last = rows.at(-1);\n  return {\n    tickets: rows.slice(0, limit),\n    total: store.count({ status }),\n    next: rows.length > limit ? encodeCursor(last) : null,\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_fc1e349da1a146f68b68c93398336045",
+    "content": "// The tickets, in memory. The real table answers the same two questions.\n\nconst newestFirst = (a, b) => b.changedAt - a.changedAt || b.number - a.number;\n\nconst isAfter = (ticket, place) =>\n  ticket.changedAt < place.changedAt ||\n  (ticket.changedAt === place.changedAt && ticket.number < place.number);\n\nexport function createStore(tickets = []) {\n  const rows = [...tickets];\n  const withStatus = (status) => rows.filter((row) => !status || row.status === status);\n\n  return {\n    add(ticket) {\n      rows.push(ticket);\n    },\n    count({ status } = {}) {\n      return withStatus(status).length;\n    },\n    // Up to `limit` tickets that come after a place in the list.\n    find({ status, after, limit }) {\n      return withStatus(status)\n        .filter((row) => !after || isAfter(row, after))\n        .sort(newestFirst)\n        .slice(0, limit);\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_97205e39a3674974bf9839227aa8f6f6",
+    "content": "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport { createApi } from '../src/api.js';\nimport { exportCsv } from '../src/export.js';\nimport { createStore } from '../src/store.js';\n\nconst ticket = (number, more) => ({\n  number,\n  status: 'open',\n  subject: `Question ${number}`,\n  changedAt: 1_000 + number,\n  ...more,\n});\nconst some = (count) => Array.from({ length: count }, (_, index) => ticket(index + 1));\n\ntest('the first page starts with the newest ticket', () => {\n  const { body } = createApi(createStore(some(30))).getTickets({ limit: '3' });\n  assert.deepEqual(body.tickets.map((row) => row.number), [30, 29, 28]);\n  assert.equal(body.total, 30);\n  assert.ok(body.next);\n});\n\ntest('a short list has one page', () => {\n  const { body } = createApi(createStore(some(4))).getTickets();\n  assert.equal(body.tickets.length, 4);\n  assert.equal(body.next, null);\n});\n\ntest('a status narrows the list', () => {\n  const store = createStore([ticket(1), ticket(2, { status: 'closed' }), ticket(3)]);\n  const { body } = createApi(store).getTickets({ status: 'open' });\n  assert.deepEqual(body.tickets.map((row) => row.number), [3, 1]);\n  assert.equal(body.total, 2);\n});\n\ntest('refuses values that make no sense', () => {\n  const api = createApi(createStore(some(2)));\n  assert.equal(api.getTickets({ limit: '0' }).status, 400);\n  assert.equal(api.getTickets({ limit: '101' }).status, 400);\n  assert.equal(api.getTickets({ status: 'lost' }).status, 400);\n  assert.equal(api.getTickets({ cursor: 'abc' }).status, 400);\n});\n\ntest('the export quotes the subject', () => {\n  const store = createStore([ticket(7, { subject: 'The \"big\" one' })]);\n  assert.equal(exportCsv(createApi(store)), 'number,status,subject\\n7,open,\"The \"\"big\"\" one\"\\n');\n});\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_3b37acac140b4b0fbcedda2e51312f5a",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"npm test\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3b37acac140b4b0fbcedda2e51312f5a",
+    "content": "\n> test\n> node --test \"tests/*.test.js\"\n\n✔ the first page starts with the newest ticket (1.094181ms)\n✔ a short list has one page (0.073168ms)\n✔ a status narrows the list (0.065292ms)\n✔ refuses values that make no sense (0.084418ms)\n✔ the export quotes the subject (0.073459ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 27.334508\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_69b09e38644c46fd8f31b93ddc4bd28e",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"new_text\":\"  const tickets = rows.slice(0, limit);\\n  const last = tickets.at(-1);\\n  return {\\n    tickets,\\n    total: store.count({ status }),\\n    next: rows.length > limit ? encodeCursor(last) : null,\\n  };\",\"old_text\":\"  const last = rows.at(-1);\\n  return {\\n    tickets: rows.slice(0, limit),\\n    total: store.count({ status }),\\n    next: rows.length > limit ? encodeCursor(last) : null,\\n  };\",\"path\":\"src/pages.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_69b09e38644c46fd8f31b93ddc4bd28e",
+    "content": "Changed src/pages.js."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_941797490b4d4e6389b311a58eb1be12",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\":\"tests/tickets.test.js\",\"new_text\":\"test('the export quotes the subject', () => {\\n  const store = createStore([ticket(7, { subject: 'The \\\"big\\\" one' })]);\\n  assert.equal(exportCsv(createApi(store)), 'number,status,subject\\\\n7,open,\\\"The \\\"\\\"big\\\"\\\" one\\\"\\\\n');\\n});\\n\\ntest('paging through multiple pages does not skip tickets', () => {\\n  const api = createApi(createStore(some(312)));\\n  const seen = [];\\n  let cursor;\\n  do {\\n    const { body } = api.getTickets({ ...(cursor && { cursor }) });\\n    seen.push(...body.tickets.map((row) => row.number));\\n    cursor = body.next;\\n  } while (cursor);\\n\\n  assert.equal(seen.length, 312);\\n  assert.ok(seen.includes(287));\\n  assert.deepEqual(\\n    seen,\\n    Array.from({ length: 312 }, (_, index) => 312 - index),\\n  );\\n});\\n\\ntest('the CSV export includes every ticket across multiple pages', () => {\\n  const api = createApi(createStore(some(312)));\\n  const lines = exportCsv(api).trim().split('\\\\n');\\n  assert.equal(lines.length, 313);\\n  assert.ok(lines.some((line) => line.startsWith('287,')));\\n});\\n\\ntest('exact page boundary returns null next cursor and includes all tickets', () => {\\n  const api = createApi(createStore(some(50)));\\n  const page1 = api.getTickets({ limit: '25' }).body;\\n  assert.equal(page1.tickets.length, 25);\\n  assert.ok(page1.next);\\n\\n  const page2 = api.getTickets({ limit: '25', cursor: page1.next }).body;\\n  assert.equal(page2.tickets.length, 25);\\n  assert.equal(page2.next, null);\\n  assert.deepEqual(\\n    [...page1.tickets, ...page2.tickets].map((row) => row.number),\\n    Array.from({ length: 50 }, (_, index) => 50 - index),\\n  );\\n});\\n\\ntest('tickets with the same changedAt are ordered by number without skipping across pages', () => {\\n  const store = createStore(\\n    Array.from({ length: 7 }, (_, index) => ticket(index + 1, { changedAt: 5_000 })),\\n  );\\n  const api = createApi(store);\\n  const seen = [];\\n  let cursor;\\n  do {\\n    const { body } = api.getTickets({ limit: '3', ...(cursor && { cursor }) });\\n    seen.push(...body.tickets.map((row) => row.number));\\n    cursor = body.next;\\n  } while (cursor);\\n\\n  assert.deepEqual(seen, [7, 6, 5, 4, 3, 2, 1]);\\n});\\n\\ntest('new tickets arriving during paging do not shift later pages', () => {\\n  const store = createStore(some(6));\\n  const api = createApi(store);\\n\\n  const page1 = api.getTickets({ limit: '3' }).body;\\n  assert.deepEqual(page1.tickets.map((row) => row.number), [6, 5, 4]);\\n\\n  store.add(ticket(7));\\n\\n  const page2 = api.getTickets({ limit: '3', cursor: page1.next }).body;\\n  assert.deepEqual(page2.tickets.map((row) => row.number), [3, 2, 1]);\\n  assert.equal(page2.next, null);\\n});\",\"old_text\":\"test('the export quotes the subject', () => {\\n  const store = createStore([ticket(7, { subject: 'The \\\"big\\\" one' })]);\\n  assert.equal(exportCsv(createApi(store)), 'number,status,subject\\\\n7,open,\\\"The \\\"\\\"big\\\"\\\" one\\\"\\\\n');\\n});\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_941797490b4d4e6389b311a58eb1be12",
+    "content": "Changed tests/tickets.test.js."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_81c7ee62736f4e93923fac657b3dfd7b",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"npm test\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_81c7ee62736f4e93923fac657b3dfd7b",
+    "content": "\n> test\n> node --test \"tests/*.test.js\"\n\n✔ the first page starts with the newest ticket (0.95047ms)\n✔ a short list has one page (0.051043ms)\n✔ a status narrows the list (0.047042ms)\n✔ refuses values that make no sense (0.07025ms)\n✔ the export quotes the subject (0.079209ms)\n✔ paging through multiple pages does not skip tickets (0.50634ms)\n✔ the CSV export includes every ticket across multiple pages (0.715383ms)\n✔ exact page boundary returns null next cursor and includes all tickets (0.073959ms)\n✔ tickets with the same changedAt are ordered by number without skipping across pages (0.127127ms)\n✔ new tickets arriving during paging do not shift later pages (0.124043ms)\nℹ tests 10\nℹ suites 0\nℹ pass 10\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 25.357471\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_3d3ff24dbc784ff58c203412ac46e243",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"git diff\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3d3ff24dbc784ff58c203412ac46e243",
+    "content": "/bin/sh: 1: git: not found\nExit code 127."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_a94acec4d0a34139947e07fb6e3e95a7",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"src/pages.js\"}"
+        }
+      },
+      {
+        "id": "call_f08caa65292d44bbad1c8f8c65453e12",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"tests/tickets.test.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_a94acec4d0a34139947e07fb6e3e95a7",
+    "content": "import { decodeCursor, encodeCursor } from './cursor.js';\n\nexport function ticketPage(store, { status, limit, cursor }) {\n  // One more than we show tells us whether there is another page.\n  const rows = store.find({\n    status,\n    after: cursor ? decodeCursor(cursor) : null,\n    limit: limit + 1,\n  });\n  const tickets = rows.slice(0, limit);\n  const last = tickets.at(-1);\n  return {\n    tickets,\n    total: store.count({ status }),\n    next: rows.length > limit ? encodeCursor(last) : null,\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_f08caa65292d44bbad1c8f8c65453e12",
+    "content": "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport { createApi } from '../src/api.js';\nimport { exportCsv } from '../src/export.js';\nimport { createStore } from '../src/store.js';\n\nconst ticket = (number, more) => ({\n  number,\n  status: 'open',\n  subject: `Question ${number}`,\n  changedAt: 1_000 + number,\n  ...more,\n});\nconst some = (count) => Array.from({ length: count }, (_, index) => ticket(index + 1));\n\ntest('the first page starts with the newest ticket', () => {\n  const { body } = createApi(createStore(some(30))).getTickets({ limit: '3' });\n  assert.deepEqual(body.tickets.map((row) => row.number), [30, 29, 28]);\n  assert.equal(body.total, 30);\n  assert.ok(body.next);\n});\n\ntest('a short list has one page', () => {\n  const { body } = createApi(createStore(some(4))).getTickets();\n  assert.equal(body.tickets.length, 4);\n  assert.equal(body.next, null);\n});\n\ntest('a status narrows the list', () => {\n  const store = createStore([ticket(1), ticket(2, { status: 'closed' }), ticket(3)]);\n  const { body } = createApi(store).getTickets({ status: 'open' });\n  assert.deepEqual(body.tickets.map((row) => row.number), [3, 1]);\n  assert.equal(body.total, 2);\n});\n\ntest('refuses values that make no sense', () => {\n  const api = createApi(createStore(some(2)));\n  assert.equal(api.getTickets({ limit: '0' }).status, 400);\n  assert.equal(api.getTickets({ limit: '101' }).status, 400);\n  assert.equal(api.getTickets({ status: 'lost' }).status, 400);\n  assert.equal(api.getTickets({ cursor: 'abc' }).status, 400);\n});\n\ntest('the export quotes the subject', () => {\n  const store = createStore([ticket(7, { subject: 'The \"big\" one' })]);\n  assert.equal(exportCsv(createApi(store)), 'number,status,subject\\n7,open,\"The \"\"big\"\" one\"\\n');\n});\n\ntest('paging through multiple pages does not skip tickets', () => {\n  const api = createApi(createStore(some(312)));\n  const seen = [];\n  let cursor;\n  do {\n    const { body } = api.getTickets({ ...(cursor && { cursor }) });\n    seen.push(...body.tickets.map((row) => row.number));\n    cursor = body.next;\n  } while (cursor);\n\n  assert.equal(seen.length, 312);\n  assert.ok(seen.includes(287));\n  assert.deepEqual(\n    seen,\n    Array.from({ length: 312 }, (_, index) => 312 - index),\n  );\n});\n\ntest('the CSV export includes every ticket across multiple pages', () => {\n  const api = createApi(createStore(some(312)));\n  const lines = exportCsv(api).trim().split('\\n');\n  assert.equal(lines.length, 313);\n  assert.ok(lines.some((line) => line.startsWith('287,')));\n});\n\ntest('exact page boundary returns null next cursor and includes all tickets', () => {\n  const api = createApi(createStore(some(50)));\n  const page1 = api.getTickets({ limit: '25' }).body;\n  assert.equal(page1.tickets.length, 25);\n  assert.ok(page1.next);\n\n  const page2 = api.getTickets({ limit: '25', cursor: page1.next }).body;\n  assert.equal(page2.tickets.length, 25);\n  assert.equal(page2.next, null);\n  assert.deepEqual(\n    [...page1.tickets, ...page2.tickets].map((row) => row.number),\n    Array.from({ length: 50 }, (_, index) => 50 - index),\n  );\n});\n\ntest('tickets with the same changedAt are ordered by number without skipping across pages', () => {\n  const store = createStore(\n    Array.from({ length: 7 }, (_, index) => ticket(index + 1, { changedAt: 5_000 })),\n  );\n  const api = createApi(store);\n  const seen = [];\n  let cursor;\n  do {\n    const { body } = api.getTickets({ limit: '3', ...(cursor && { cursor }) });\n    seen.push(...body.tickets.map((row) => row.number));\n    cursor = body.next;\n  } while (cursor);\n\n  assert.deepEqual(seen, [7, 6, 5, 4, 3, 2, 1]);\n});\n\ntest('new tickets arriving during paging do not shift later pages', () => {\n  const store = createStore(some(6));\n  const api = createApi(store);\n\n  const page1 = api.getTickets({ limit: '3' }).body;\n  assert.deepEqual(page1.tickets.map((row) => row.number), [6, 5, 4]);\n\n  store.add(ticket(7));\n\n  const page2 = api.getTickets({ limit: '3', cursor: page1.next }).body;\n  assert.deepEqual(page2.tickets.map((row) => row.number), [3, 2, 1]);\n  assert.equal(page2.next, null);\n});\n"
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED `ticketPage` in `src/pages.js` was encoding the `next` cursor from the extra lookahead row (`rows.at(-1)`) instead of the last ticket returned on the current page (`tickets.at(-1)`). Because the next page query fetches strictly after the cursor, one ticket was skipped at every page boundary."
+  }
+]

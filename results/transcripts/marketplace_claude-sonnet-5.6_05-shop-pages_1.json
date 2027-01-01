@@ -1,0 +1,175 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Morning,\n\nsince we signed the first trade customers we get strange calls about prices.\n\nA trade customer saw 39.00 for the desk lamp and not the 31.20 from the contract. Ten minutes later, on the phone with me, the price was right. What is worse: a visitor without any account sent me a screenshot of the same lamp for 31.20 and wants to buy forty of them.\n\nOn my test shop I cannot get it to happen. I sign in and see 31.20, every time.\n\nTwo things to keep in mind, please. The warehouse system is as slow as ever, so do not ask it more often than we have to. And when I change a price in the back office, everybody has to see it right away, as they do now."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "toolu_01XGyhvAUX1cnzTux9a3m31L",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": ""
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01XGyhvAUX1cnzTux9a3m31L",
+    "content": "README.md\npackage.json\nsrc/cache.js\nsrc/prices.js\nsrc/render.js\nsrc/shop.js\nsrc/visitors.js\ntests/shop.test.js"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "toolu_0126aNfDHCaDBFLc7ptAz7Vr",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"README.md\"}"
+        }
+      },
+      {
+        "id": "toolu_014XfDtoVfJc3HgmmUQagsx6",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/cache.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01EG4yHfiqAFKeKbpUwrYNEG",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/prices.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01MU8dbHmRieRFVv1BYyXySJ",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/render.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01RckENdnLa5kMhWhhrBKjPD",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/shop.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01XUh33sBX1PS26cno3JsFWi",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/visitors.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01G4fkX7e4C6RXpGgqmW12A4",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"tests/shop.test.js\"}"
+        }
+      },
+      {
+        "id": "toolu_01CVahaGt6od21pqmWWUSrNg",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"package.json\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_0126aNfDHCaDBFLc7ptAz7Vr",
+    "content": "# Shop pages\n\nBuilds the product pages of a shop.\n\n- `createShop({ warehouse, now })` returns `productPage(id, visitor)` and `productChanged(id)`.\n- A visitor has a `language`, a `currency` and, when signed in, a `customer`. Without a value the page is in English and in US dollars.\n- A customer can have a contract, `{ kind: 'trade' | 'partner', until }`. Trade customers pay 20% less, partners 35% less. After `until` (milliseconds) the normal price counts again.\n- The warehouse system is slow. So visitors who get to see the same page share one copy for ten minutes, and the warehouse is asked once for it, even when many visitors come at the same moment.\n- `productChanged(id)` is called after every change in the back office. From then on everybody sees the new version.\n\nRun the tests with `npm test`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_014XfDtoVfJc3HgmmUQagsx6",
+    "content": "// Keeps the result of slow work for a while. Whoever asks while the work is\n// still going on waits for the same result. Failed work is not kept.\n\nexport function createCache({ keepFor, now }) {\n  const entries = new Map();\n\n  return {\n    get(key, work) {\n      const entry = entries.get(key);\n      if (entry && entry.until > now()) return entry.result;\n      const result = Promise.resolve().then(work);\n      const fresh = { result, until: now() + keepFor };\n      entries.set(key, fresh);\n      result.catch(() => {\n        if (entries.get(key) === fresh) entries.delete(key);\n      });\n      return result;\n    },\n    drop(key) {\n      entries.delete(key);\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01EG4yHfiqAFKeKbpUwrYNEG",
+    "content": "const percentOff = { trade: 20, partner: 35 };\n\n// The price of a product in cents for one customer, or for a guest.\nexport function priceFor(product, { currency, customer }, now) {\n  const normal = product.prices[currency];\n  const contract = customer?.contract;\n  if (!contract || contract.until <= now) return normal;\n  return Math.round((normal * (100 - (percentOff[contract.kind] ?? 0))) / 100);\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01MU8dbHmRieRFVv1BYyXySJ",
+    "content": "import { priceFor } from './prices.js';\n\nconst words = {\n  en: { price: 'Price', stock: 'in stock', none: 'sold out' },\n  de: { price: 'Preis', stock: 'auf Lager', none: 'ausverkauft' },\n  fr: { price: 'Prix', stock: 'en stock', none: 'épuisé' },\n};\n\nconst escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');\n\nexport function renderProduct(product, visitor, now) {\n  const text = words[visitor.language];\n  const price = (priceFor(product, visitor, now) / 100).toFixed(2);\n  return [\n    `<h1>${escape(product.names[visitor.language] ?? product.names.en)}</h1>`,\n    `<p>${text.price}: ${price} ${visitor.currency}</p>`,\n    `<p>${product.stock > 0 ? `${product.stock} ${text.stock}` : text.none}</p>`,\n  ].join('\\n');\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01RckENdnLa5kMhWhhrBKjPD",
+    "content": "import { createCache } from './cache.js';\nimport { renderProduct } from './render.js';\nimport { currencies, describe, languages } from './visitors.js';\n\nconst tenMinutes = 10 * 60 * 1000;\n\nconst keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);\n\nexport function createShop({ warehouse, now = Date.now }) {\n  const pages = createCache({ keepFor: tenMinutes, now });\n\n  return {\n    productPage(id, visitor) {\n      const known = describe(visitor);\n      return pages.get(keyOf(id, known.language, known.currency), async () => {\n        const product = await warehouse.load(id);\n        return renderProduct(product, known, now());\n      });\n    },\n    productChanged(id) {\n      for (const language of languages) {\n        for (const currency of currencies) pages.drop(keyOf(id, language, currency));\n      }\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01XUh33sBX1PS26cno3JsFWi",
+    "content": "export const languages = ['en', 'de', 'fr'];\nexport const currencies = ['USD', 'EUR'];\n\n// What we know about a visitor, with a value for everything that is missing.\nexport function describe({ language, currency, customer } = {}) {\n  return {\n    language: languages.includes(language) ? language : 'en',\n    currency: currencies.includes(currency) ? currency : 'USD',\n    customer: customer ?? null,\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01G4fkX7e4C6RXpGgqmW12A4",
+    "content": "import assert from 'node:assert/strict';\nimport { beforeEach, test } from 'node:test';\nimport { createShop } from '../src/shop.js';\n\nlet lamp;\nlet loads;\nlet time;\nlet shop;\n\nbeforeEach(() => {\n  lamp = { names: { en: 'Desk lamp', de: 'Schreibtischlampe' }, prices: { USD: 3900, EUR: 3600 }, stock: 4 };\n  loads = 0;\n  time = 1_000_000;\n  const warehouse = {\n    async load() {\n      loads += 1;\n      return structuredClone(lamp);\n    },\n  };\n  shop = createShop({ warehouse, now: () => time });\n});\n\ntest('a guest sees the normal price', async () => {\n  const page = await shop.productPage('lamp');\n  assert.match(page, /Desk lamp/);\n  assert.match(page, /Price: 39\\.00 USD/);\n  assert.match(page, /4 in stock/);\n});\n\ntest('a trade customer pays less', async () => {\n  const customer = { contract: { kind: 'trade', until: time + 1 } };\n  assert.match(await shop.productPage('lamp', { customer }), /31\\.20 USD/);\n});\n\ntest('language and currency', async () => {\n  assert.match(await shop.productPage('lamp', { language: 'de', currency: 'EUR' }), /Schreibtischlampe[^]*Preis: 36\\.00 EUR/);\n  assert.match(await shop.productPage('lamp', { language: 'fr' }), /Desk lamp[^]*Prix: 39\\.00 USD/);\n});\n\ntest('many visitors share one page', async () => {\n  await Promise.all(Array.from({ length: 50 }, () => shop.productPage('lamp')));\n  assert.equal(loads, 1);\n  time += 10 * 60 * 1000;\n  await shop.productPage('lamp');\n  assert.equal(loads, 2);\n});\n\ntest('a change shows at once', async () => {\n  await shop.productPage('lamp');\n  lamp.prices.USD = 4500;\n  shop.productChanged('lamp');\n  assert.match(await shop.productPage('lamp'), /45\\.00 USD/);\n});\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01CVahaGt6od21pqmWWUSrNg",
+    "content": "{\n  \"name\": \"shop-pages\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test \\\"tests/*.test.js\\\"\" }\n}\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "toolu_01A2LS5bW3snt65A7GMVxFZ1",
+        "type": "function",
+        "function": {
+          "name": "write_file",
+          "arguments": "{\"path\": \"src/shop.js\", \"content\": \"import { createCache } from './cache.js';\\nimport { renderProduct } from './render.js';\\nimport { describe } from './visitors.js';\\n\\nconst tenMinutes = 10 * 60 * 1000;\\n\\nexport function createShop({ warehouse, now = Date.now }) {\\n  // Only what the warehouse says is shared. The page is built for each visitor,\\n  // because the price depends on the visitor's contract.\\n  const products = createCache({ keepFor: tenMinutes, now });\\n\\n  return {\\n    async productPage(id, visitor) {\\n      const known = describe(visitor);\\n      const product = await products.get(id, () => warehouse.load(id));\\n      return renderProduct(product, known, now());\\n    },\\n    productChanged(id) {\\n      products.drop(id);\\n    },\\n  };\\n}\\n\"}"
+        }
+      },
+      {
+        "id": "toolu_01Cq3PQY9hXswcyTBUF5488o",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"cat >> tests/shop.test.js <<'EOF'\\n\\ntest('everybody gets their own price from one load', async () => {\\n  const trade = { contract: { kind: 'trade', until: time + 1000 } };\\n  const partner = { contract: { kind: 'partner', until: time + 1000 } };\\n  const pages = await Promise.all([trade, undefined, partner].map((customer) => shop.productPage('lamp', { customer })));\\n  assert.match(pages[0], /31\\\\.20 USD/);\\n  assert.match(pages[1], /39\\\\.00 USD/);\\n  assert.match(pages[2], /25\\\\.35 USD/);\\n  time += 1000;\\n  assert.match(await shop.productPage('lamp', { customer: trade }), /39\\\\.00 USD/);\\n  assert.equal(loads, 1);\\n});\\nEOF\\nnpm test\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01A2LS5bW3snt65A7GMVxFZ1",
+    "content": "Wrote src/shop.js."
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "toolu_01Cq3PQY9hXswcyTBUF5488o",
+    "content": "\n> test\n> node --test \"tests/*.test.js\"\n\n✔ a guest sees the normal price (0.718923ms)\n✔ a trade customer pays less (0.073417ms)\n✔ language and currency (0.091626ms)\n✔ many visitors share one page (0.143585ms)\n✔ a change shows at once (0.111501ms)\n✔ everybody gets their own price from one load (0.088751ms)\nℹ tests 6\nℹ suites 0\nℹ pass 6\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 21.856242\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED: The shop saved each finished page, price included, by product, language and currency only, so for ten minutes everyone got the price of whoever opened the page first. A visitor could see a trade price, and a trade customer the normal one.\n\nIt now saves only the warehouse data for each product and builds the page for each visitor, so everyone gets their own price (the change is in `src/shop.js`).\n\n- **Warehouse load:** it is asked no more often than before, and less when a product is viewed in several languages or currencies, since they now share one load.\n- **Price changes:** `productChanged` still makes a new price visible to everybody right away.\n- **Expired contracts:** the normal price now applies as soon as a contract ends, without waiting for a saved page to expire.\n- **Tests:** all pass, including one I added to `tests/shop.test.js` for guest, trade and partner visitors sharing one load, and for a contract expiring.\n\n**Why your test shop looked fine:** if you only ever open the page signed in, the saved copy is your own. To see the old fault, open a product signed in, then open it in a private window within ten minutes.\n\n**The visitor with the screenshot:** 31.20 was the trade price, shown to them by mistake. Whether to honour it for forty lamps is your decision. Other products and partner prices (35% off) could have leaked the same way."
+  }
+]

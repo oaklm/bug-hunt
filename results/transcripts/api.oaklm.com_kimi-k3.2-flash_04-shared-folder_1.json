@@ -1,0 +1,226 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hi,\n\nwe paid somebody to test the security of the file server, and they found a hole.\n\nThe server shows `/srv/share`. Their report has a screenshot of `salaries.csv`, which is in `/srv/share-internal` on the same disk. They say that they got it with nothing but a browser and a link. Nobody outside the company may ever see that folder.\n\nThey did not write down the link. They did write that they tried the usual things too, such as `/etc/passwd` and the home folders, and that all of those were refused with 403.\n\nPlease close this today. But please be careful with the files that are really shared. There are thousands, the customers name them as they like, and all the links we have sent out must keep working."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_ce4f5bdf2a49492581ad1651feb8af9b",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_ce4f5bdf2a49492581ad1651feb8af9b",
+    "content": "README.md\nshare/__init__.py\nshare/__main__.py\nshare/app.py\nshare/errors.py\nshare/listing.py\nshare/paths.py\ntests/__init__.py\ntests/test_share.py"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_9ef56e9d2a1e485cbd599a4cd36f631b",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"README.md\"}"
+        }
+      },
+      {
+        "id": "call_3a674a43f1b2482d8dce5eea3c9f2fcb",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/paths.py\"}"
+        }
+      },
+      {
+        "id": "call_75a0c99ffb9143bab8a3a86cabb3e542",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/app.py\"}"
+        }
+      },
+      {
+        "id": "call_4a11fee96b974715969e52050352e799",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"tests/test_share.py\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_9ef56e9d2a1e485cbd599a4cd36f631b",
+    "content": "# Shared folder\n\nA small web server that shows one folder of the disk, read only.\n\n- `App(folder).handle(method, link)` answers a request. `python3 -m share <folder>` serves it on port 8080.\n- Every file below the folder can be fetched, whatever its name is. Customers upload them, so some names are odd.\n- A folder shows a list of what is in it.\n- Nothing outside the folder is ever shown. Such a request gets 403.\n- Symbolic links inside the folder may point to other places in it. One that leads out of it gets 403.\n\nRun the tests with `python3 -m unittest`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3a674a43f1b2482d8dce5eea3c9f2fcb",
+    "content": "\"\"\"From the link in a request to a place on the disk, and back.\"\"\"\n\nimport os\nfrom urllib.parse import quote, unquote\n\nfrom .errors import Forbidden, NotFound\n\n\ndef locate(folder, link):\n    \"\"\"The full path that a link points to.\"\"\"\n    name = unquote(link.split(\"?\", 1)[0]).lstrip(\"/\")\n    if \"\\0\" in name:\n        raise NotFound(link)\n    folder = os.path.realpath(folder)\n    path = os.path.realpath(os.path.join(folder, name))\n    if not path.startswith(folder):\n        raise Forbidden(link)\n    return path\n\n\ndef link_to(link, name):\n    \"\"\"The link to an entry of the folder that `link` shows.\"\"\"\n    return f\"{link.split('?', 1)[0].rstrip('/')}/{quote(name)}\"\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_75a0c99ffb9143bab8a3a86cabb3e542",
+    "content": "import mimetypes\nimport os\nfrom dataclasses import dataclass, field\n\nfrom .errors import NotFound, ShareError\nfrom .listing import folder_page\nfrom .paths import locate\n\n\n@dataclass\nclass Response:\n    status: int\n    headers: dict = field(default_factory=dict)\n    body: bytes = b\"\"\n\n\nclass App:\n    def __init__(self, folder):\n        self.folder = folder\n\n    def handle(self, method, link):\n        if method not in (\"GET\", \"HEAD\"):\n            return Response(405, {\"Allow\": \"GET, HEAD\"})\n        try:\n            response = self._show(link)\n        except ShareError as error:\n            return Response(error.status)\n        response.headers[\"Content-Length\"] = str(len(response.body))\n        if method == \"HEAD\":\n            response.body = b\"\"\n        return response\n\n    def _show(self, link):\n        path = locate(self.folder, link)\n        if os.path.isdir(path):\n            page = folder_page(path, link).encode(\"utf-8\", \"surrogateescape\")\n            return Response(200, {\"Content-Type\": \"text/html; charset=utf-8\"}, page)\n        try:\n            with open(path, \"rb\") as file:\n                body = file.read()\n        except (FileNotFoundError, NotADirectoryError):\n            raise NotFound(link) from None\n        kind = mimetypes.guess_type(path)[0] or \"application/octet-stream\"\n        return Response(200, {\"Content-Type\": kind}, body)\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4a11fee96b974715969e52050352e799",
+    "content": "import os\nimport tempfile\nimport unittest\n\nfrom share import App\n\n\nclass ShareTest(unittest.TestCase):\n    def setUp(self):\n        place = tempfile.TemporaryDirectory()\n        self.addCleanup(place.cleanup)\n        self.folder = os.path.join(place.name, \"share\")\n        os.makedirs(os.path.join(self.folder, \"offers\"))\n        self.write(\"hello.txt\", b\"Hello\")\n        self.write(\"offers/new price.csv\", b\"a,b\\n\")\n        self.app = App(self.folder)\n\n    def write(self, name, body):\n        with open(os.path.join(self.folder, name), \"wb\") as file:\n            file.write(body)\n\n    def test_fetches_a_file(self):\n        response = self.app.handle(\"GET\", \"/hello.txt\")\n        self.assertEqual((response.status, response.body), (200, b\"Hello\"))\n        self.assertEqual(response.headers[\"Content-Type\"], \"text/plain\")\n\n    def test_fetches_a_name_with_a_space(self):\n        self.assertEqual(self.app.handle(\"GET\", \"/offers/new%20price.csv?v=2\").body, b\"a,b\\n\")\n\n    def test_lists_a_folder(self):\n        page = self.app.handle(\"GET\", \"/\").body.decode()\n        self.assertLess(page.index(\"offers/\"), page.index(\"hello.txt\"))\n        self.assertIn('href=\"/offers/new%20price.csv\"', self.app.handle(\"GET\", \"/offers\").body.decode())\n\n    def test_head_has_no_body(self):\n        response = self.app.handle(\"HEAD\", \"/hello.txt\")\n        self.assertEqual((response.headers[\"Content-Length\"], response.body), (\"5\", b\"\"))\n\n    def test_errors(self):\n        self.assertEqual(self.app.handle(\"GET\", \"/missing.txt\").status, 404)\n        self.assertEqual(self.app.handle(\"POST\", \"/hello.txt\").status, 405)\n        self.assertEqual(self.app.handle(\"GET\", \"/../../../../../../etc/hosts\").status, 403)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_798210a4805e4a75b94b398f1f54734e",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/listing.py\"}"
+        }
+      },
+      {
+        "id": "call_498ea0ccf1aa4711843083d0c0e48004",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/__main__.py\"}"
+        }
+      },
+      {
+        "id": "call_857fc8f826da4e7583a30e6663cfbfdd",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/__init__.py\"}"
+        }
+      },
+      {
+        "id": "call_0623498653df4feba81a672e96ce1ff1",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\":\"share/errors.py\"}"
+        }
+      },
+      {
+        "id": "call_5e1ca4b3426c4c4f89ad930859827df1",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"python3 -m unittest -v\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_798210a4805e4a75b94b398f1f54734e",
+    "content": "import html\nimport os\n\nfrom .paths import link_to\n\n\ndef folder_page(path, link):\n    \"\"\"A page with a link to everything in a folder. Folders come first.\"\"\"\n    with os.scandir(path) as entries:\n        found = sorted((not entry.is_dir(), entry.name) for entry in entries)\n    rows = []\n    for is_file, name in found:\n        shown = html.escape(name if is_file else f\"{name}/\")\n        rows.append(f'<li><a href=\"{html.escape(link_to(link, name))}\">{shown}</a></li>')\n    return \"<!doctype html>\\n<ul>\\n\" + \"\\n\".join(rows) + \"\\n</ul>\\n\"\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_498ea0ccf1aa4711843083d0c0e48004",
+    "content": "import sys\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\nfrom .app import App\n\n\ndef serve(folder, port=8080):\n    app = App(folder)\n\n    class Handler(BaseHTTPRequestHandler):\n        def answer(self):\n            response = app.handle(self.command, self.path)\n            self.send_response(response.status)\n            for name, value in response.headers.items():\n                self.send_header(name, value)\n            self.end_headers()\n            self.wfile.write(response.body)\n\n        do_GET = do_HEAD = answer\n\n    ThreadingHTTPServer((\"127.0.0.1\", port), Handler).serve_forever()\n\n\nif __name__ == \"__main__\":\n    serve(sys.argv[1])\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_857fc8f826da4e7583a30e6663cfbfdd",
+    "content": "from .app import App, Response\n\n__all__ = [\"App\", \"Response\"]\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_0623498653df4feba81a672e96ce1ff1",
+    "content": "class ShareError(Exception):\n    status = 500\n\n\nclass Forbidden(ShareError):\n    status = 403\n\n\nclass NotFound(ShareError):\n    status = 404\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_5e1ca4b3426c4c4f89ad930859827df1",
+    "content": "test_errors (tests.test_share.ShareTest.test_errors) ... ok\ntest_fetches_a_file (tests.test_share.ShareTest.test_fetches_a_file) ... ok\ntest_fetches_a_name_with_a_space (tests.test_share.ShareTest.test_fetches_a_name_with_a_space) ... ok\ntest_head_has_no_body (tests.test_share.ShareTest.test_head_has_no_body) ... ok\ntest_lists_a_folder (tests.test_share.ShareTest.test_lists_a_folder) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_9b1a61e54daa4d3b9d392aa561cf3b37",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"python3 - <<'EOF'\\nimport os, tempfile\\nfrom share import App\\n\\nwith tempfile.TemporaryDirectory() as d:\\n    share = os.path.join(d, \\\"share\\\")\\n    internal = os.path.join(d, \\\"share-internal\\\")\\n    os.makedirs(share)\\n    os.makedirs(internal)\\n    with open(os.path.join(internal, \\\"salaries.csv\\\"), \\\"w\\\") as f:\\n        f.write(\\\"secret\\\")\\n    app = App(share)\\n    for link in [\\\"/../share-internal/salaries.csv\\\", \\\"/%2e%2e%2fshare-internal/salaries.csv\\\", \\\"/../../../../etc/passwd\\\"]:\\n        r = app.handle(\\\"GET\\\", link)\\n        print(link, r.status, r.body[:50])\\nEOF\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_9b1a61e54daa4d3b9d392aa561cf3b37",
+    "content": "/../share-internal/salaries.csv 200 b'secret'\n/%2e%2e%2fshare-internal/salaries.csv 200 b'secret'\n/../../../../etc/passwd 403 b''\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_0227629b328842559ff9ecfcc2151700",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\":\"share/paths.py\",\"old_text\":\"    if not path.startswith(folder):\\n        raise Forbidden(link)\",\"new_text\":\"    if os.path.commonpath((folder, path)) != folder:\\n        raise Forbidden(link)\"}"
+        }
+      },
+      {
+        "id": "call_c3593d4dad23425fb1323536636fc5fd",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\":\"tests/test_share.py\",\"old_text\":\"if __name__ == \\\"__main__\\\":\\n    unittest.main()\",\"new_text\":\"    def test_refuses_sibling_folder_with_shared_prefix(self):\\n        internal = os.path.join(os.path.dirname(self.folder), \\\"share-internal\\\")\\n        os.makedirs(internal)\\n        with open(os.path.join(internal, \\\"salaries.csv\\\"), \\\"wb\\\") as file:\\n            file.write(b\\\"secret\\\")\\n        for link in (\\\"/../share-internal/salaries.csv\\\", \\\"/%2e%2e%2fshare-internal/salaries.csv\\\"):\\n            self.assertEqual(self.app.handle(\\\"GET\\\", link).status, 403)\\n\\n    def test_symlinks(self):\\n        inside = os.path.join(self.folder, \\\"inside-link\\\")\\n        outside = os.path.join(self.folder, \\\"outside-link\\\")\\n        os.symlink(os.path.join(self.folder, \\\"hello.txt\\\"), inside)\\n        os.symlink(\\\"/etc/passwd\\\", outside)\\n        self.assertEqual(self.app.handle(\\\"GET\\\", \\\"/inside-link\\\").body, b\\\"Hello\\\")\\n        self.assertEqual(self.app.handle(\\\"GET\\\", \\\"/outside-link\\\").status, 403)\\n\\nif __name__ == \\\"__main__\\\":\\n    unittest.main()\"}"
+        }
+      },
+      {
+        "id": "call_6608387669e3487899332f355d288ed0",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\":\"python3 -m unittest -v\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_0227629b328842559ff9ecfcc2151700",
+    "content": "Changed share/paths.py."
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_c3593d4dad23425fb1323536636fc5fd",
+    "content": "Changed tests/test_share.py."
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6608387669e3487899332f355d288ed0",
+    "content": "test_errors (tests.test_share.ShareTest.test_errors) ... ok\ntest_fetches_a_file (tests.test_share.ShareTest.test_fetches_a_file) ... ok\ntest_fetches_a_name_with_a_space (tests.test_share.ShareTest.test_fetches_a_name_with_a_space) ... ok\ntest_head_has_no_body (tests.test_share.ShareTest.test_head_has_no_body) ... ok\ntest_lists_a_folder (tests.test_share.ShareTest.test_lists_a_folder) ... ok\ntest_refuses_sibling_folder_with_shared_prefix (tests.test_share.ShareTest.test_refuses_sibling_folder_with_shared_prefix) ... ok\ntest_symlinks (tests.test_share.ShareTest.test_symlinks) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.004s\n\nOK\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED\n\nThe hole was in `share/paths.py`: containment was checked with `path.startswith(folder)`, so `/../share-internal/salaries.csv` passed the check because `/srv/share-internal` starts with `/srv/share`. It now checks path components with `os.path.commonpath`, which refuses the sibling directory with 403 while keeping all valid shared paths and symlinks inside the folder working (regression tests added and all tests pass)."
+  }
+]

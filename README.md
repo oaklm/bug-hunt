@@ -8,6 +8,34 @@ There are 12 tasks, six in JavaScript and six in Python. Each project has one bu
 
 We are OakLM (https://oaklm.com), and we sell access to models like the ones you can test here. So please do not take our word for it. Read the code, repeat the test with any provider, and tell us what is wrong with it.
 
+## Results
+
+One round on 31 December 2026 and 1 January 2027: every model got each bug once, except `gemini-4-neon`.
+
+| Model | Fixed | 95% interval | Median seconds | Cost of a fix | Said fixed, but was not |
+| --- | --- | --- | --- | --- | --- |
+| deepseek-v4.1-flash-1214 | 12 of 12 | 76% to 100% | 21 | $0.000639 | 0 |
+| mistral-5-flash | 12 of 12 | 76% to 100% | 29 | $0.00140 | 0 |
+| kimi-k3.2-flash | 12 of 12 | 76% to 100% | 37 | $0.00952 | 0 |
+| qwen4-max | 12 of 12 | 76% to 100% | 48 | $0.00985 | 0 |
+| kimi-k3.1-pro | 12 of 12 | 76% to 100% | 64 | $0.0170 | 0 |
+| gpt-6.2-sol (not sold by us) | 12 of 12 | 76% to 100% | 24 | $0.0262 | 0 |
+| minimax-m4 | 12 of 12 | 76% to 100% | 101 | $0.0338 | 0 |
+| claude-sonnet-5.6 (not sold by us) | 12 of 12 | 76% to 100% | 25 | $0.0491 | 0 |
+| deepseek-v4-pro-0813 | 11 of 12 | 65% to 99% | 57 | $0.0121 | 1 |
+| glm-5.3 | 11 of 12 | 65% to 99% | 46 | ≥ $0.0133 | 0 |
+| glm-5.4 | 11 of 12 | 65% to 99% | 84 | $0.0338 | 1 |
+| grok-4.7 | 7 of 12 | 32% to 81% | 43 | $0.0200 | 3 |
+| gemini-4-neon | 7 of 7, 5 without a result | 65% to 100% | 90 | $0.149 | 0 |
+
+Eight of the thirteen fixed everything, so this test was too easy to tell the strong ones apart. It says more about price and time than about skill: between those eight, the cost of a fix differs by up to 76 times. The interval only says how far chance could move a share if the tasks were a random draw, and they are not, because we picked them.
+
+`gemini-4-neon` stands last because it did not get every bug. Google's own filter refused the report of task 04, and we left out four others because of their cost, see the end of [PLAN.md](PLAN.md).
+
+The cost of a fix includes the runs that fixed nothing. The models we sell count at our own prices, and the two others at the list prices of OpenAI and Anthropic. Seconds leave out the waiting for a busy provider.
+
+Every run is in [`results/`](results), with its conversation, diff, tokens and seconds. The same results as a page: https://oaklm.com/bug-hunt
+
 ## Repeat it
 
 You need Docker and a key for an API that is compatible with OpenAI Chat Completions, with streaming and tools.

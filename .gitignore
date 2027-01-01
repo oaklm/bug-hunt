@@ -1,5 +1,5 @@
 node_modules/
 __pycache__/
 .DS_Store
-transcripts/
+/transcripts/
 /results.jsonl

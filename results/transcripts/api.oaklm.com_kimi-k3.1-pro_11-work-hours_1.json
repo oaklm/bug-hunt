@@ -1,0 +1,232 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hi,\n\nthere is something wrong with the sheet for May 2026, and I cannot see what.\n\nThe people in the offices Cedar and Oak have eight hours too many in the last column. P-11, for example, worked exactly to plan and should have 0:00, but the sheet says +8:00. It is the same for everybody who works full time there. P-14 has Thursdays off and is right.\n\nEverybody in the Birch office is right as well.\n\nNow the odd part. When I print the sheet for Cedar alone, all of it is right, also P-11. And the sheet for April with all offices had no mistakes, I checked it line by line.\n\nI have to send the numbers to the payroll office on the 3rd. For now I print each office on its own and glue the pages together."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_4835bd63875a418893bf28c9aa3d9804",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4835bd63875a418893bf28c9aa3d9804",
+    "content": "README.md\nhours/__init__.py\nhours/balance.py\nhours/calendar.py\nhours/due.py\nhours/offices.py\nhours/people.py\nhours/sheet.py\ntests/__init__.py\ntests/test_sheet.py"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_7db8ddb226864bc89745371e374d130c",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"README.md\"}"
+        }
+      },
+      {
+        "id": "call_5e1ef9f7912f42c89db552a0518827b3",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"tests/test_sheet.py\"}"
+        }
+      },
+      {
+        "id": "call_93d9c8f4e5b04d71b8fbe4266f9b41e3",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/sheet.py\"}"
+        }
+      },
+      {
+        "id": "call_442e004dbc9d4e5eb6fc0f5b25102b1e",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/balance.py\"}"
+        }
+      },
+      {
+        "id": "call_2ac1d066b287467fb2a73707cc4f9fad",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/calendar.py\"}"
+        }
+      },
+      {
+        "id": "call_3f0c556fd41940f89c07f56b867b6670",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/due.py\"}"
+        }
+      },
+      {
+        "id": "call_6c157559d169403abab90cfc0deaddd8",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/offices.py\"}"
+        }
+      },
+      {
+        "id": "call_1bedeec21c1f410bbd9f323fb45a6426",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/people.py\"}"
+        }
+      },
+      {
+        "id": "call_3e4e85a339db458fa1eb8571736d1c5a",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"hours/__init__.py\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_7db8ddb226864bc89745371e374d130c",
+    "content": "# Work hours\n\nPrints the monthly sheet with the hours that everybody had to work, did work and has too many or too few.\n\n- `month_sheet(calendar, people, work, year, month, office=None)` returns the sheet as text. `work` holds the minutes for each person and day: `{\"P-01\": {date(2026, 5, 4): 480}}`. With `office` it only has the people of that office.\n- Everybody has a plan with the minutes for each day of the week. Nothing is due on a day off.\n- Some days are off everywhere. `Calendar(load)` knows them. `load(year)` reads the list from the shared drive, which is slow, so each year is read once in a run.\n- An office can have days off of its own. They count for its people only.\n- Half of the day is due on 24 and 31 December.\n\nRun the tests with `python3 -m unittest`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_5e1ef9f7912f42c89db552a0518827b3",
+    "content": "import unittest\nfrom datetime import date\n\nfrom hours import Calendar, Office, Person, month_sheet\n\nOAK = Office(\"Oak\")\nBIRCH = Office(\"Birch\", own_days=((5, 14),))\n\n\ndef calendar():\n    return Calendar(lambda year: [date(year, 1, 1), date(year, 5, 1), date(year, 12, 25)])\n\n\nclass SheetTest(unittest.TestCase):\n    def row(self, person, year, month, days=None):\n        sheet = month_sheet(calendar(), [person], {person.id: days or {}}, year, month)\n        return sheet.splitlines()[1].split()[2:]\n\n    def test_full_time(self):\n        days = {date(2026, 5, 4): 480, date(2026, 5, 5): 510, date(2026, 6, 1): 480}\n        self.assertEqual(self.row(Person(\"P-01\", OAK), 2026, 5, days), [\"160:00\", \"16:30\", \"-143:30\"])\n\n    def test_part_time(self):\n        person = Person(\"P-02\", OAK, plan=(300, 300, 0, 0, 0, 0, 0))\n        self.assertEqual(self.row(person, 2026, 5)[0], \"40:00\")\n\n    def test_day_off_in_one_office(self):\n        self.assertEqual(self.row(Person(\"P-03\", BIRCH), 2026, 5)[0], \"152:00\")\n\n    def test_december(self):\n        self.assertEqual(self.row(Person(\"P-01\", OAK), 2026, 12)[0], \"168:00\")\n\n    def test_order_and_choice_of_an_office(self):\n        people = [Person(\"P-09\", OAK), Person(\"P-02\", OAK), Person(\"P-05\", Office(\"Cedar\"))]\n        sheet = month_sheet(calendar(), people, {}, 2026, 6)\n        self.assertEqual([line.split()[1] for line in sheet.splitlines()[1:]], [\"P-05\", \"P-02\", \"P-09\"])\n        self.assertEqual(len(month_sheet(calendar(), people, {}, 2026, 6, office=\"Oak\").splitlines()), 3)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_93d9c8f4e5b04d71b8fbe4266f9b41e3",
+    "content": "from .balance import month_balance\n\n\ndef show(minutes, sign=False):\n    \"\"\"480 becomes 8:00, and with a sign +8:00.\"\"\"\n    mark = \"-\" if minutes < 0 else \"+\" if sign and minutes > 0 else \"\"\n    return f\"{mark}{abs(minutes) // 60}:{abs(minutes) % 60:02d}\"\n\n\ndef month_sheet(calendar, people, work, year, month, office=None):\n    chosen = [person for person in people if office in (None, person.office.name)]\n    rows = [f\"{'Office':<12}{'Person':<8}{'Due':>8}{'Worked':>8}{'Balance':>9}\"]\n    for person in sorted(chosen, key=lambda one: (one.office.name, one.id)):\n        balance = month_balance(calendar, person, work.get(person.id, {}), year, month)\n        rows.append(\n            f\"{person.office.name:<12}{person.id:<8}{show(balance.due):>8}\"\n            f\"{show(balance.worked):>8}{show(balance.difference, sign=True):>9}\"\n        )\n    return \"\\n\".join(rows)\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_442e004dbc9d4e5eb6fc0f5b25102b1e",
+    "content": "from dataclasses import dataclass\n\nfrom .due import minutes_due\n\n\n@dataclass(frozen=True)\nclass Balance:\n    due: int\n    worked: int\n\n    @property\n    def difference(self):\n        return self.worked - self.due\n\n\ndef month_balance(calendar, person, days, year, month):\n    worked = sum(minutes for day, minutes in days.items() if (day.year, day.month) == (year, month))\n    return Balance(minutes_due(calendar, person, year, month), worked)\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_2ac1d066b287467fb2a73707cc4f9fad",
+    "content": "class Calendar:\n    \"\"\"The days that are off in every office.\"\"\"\n\n    def __init__(self, load):\n        self._load = load\n        self._years = {}\n\n    def common_days(self, year):\n        if year not in self._years:\n            self._years[year] = set(self._load(year))\n        return self._years[year]\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3f0c556fd41940f89c07f56b867b6670",
+    "content": "from calendar import monthrange\nfrom datetime import date\n\nfrom .offices import days_off\n\nHALF_DAYS = {(12, 24), (12, 31)}\n\n\ndef minutes_due(calendar, person, year, month):\n    \"\"\"The minutes that somebody has to work in a month.\"\"\"\n    closed = days_off(calendar, person.office, year)\n    total = 0\n    for number in range(1, monthrange(year, month)[1] + 1):\n        day = date(year, month, number)\n        if day in closed:\n            continue\n        planned = person.plan[day.weekday()]\n        total += planned // 2 if (month, number) in HALF_DAYS else planned\n    return total\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6c157559d169403abab90cfc0deaddd8",
+    "content": "from dataclasses import dataclass\nfrom datetime import date\n\n\n@dataclass(frozen=True)\nclass Office:\n    name: str\n    own_days: tuple[tuple[int, int], ...] = ()  # (month, day), the same in every year\n\n\ndef days_off(calendar, office, year):\n    \"\"\"All days of a year on which an office is closed, apart from weekends.\"\"\"\n    days = calendar.common_days(year)\n    days |= {date(year, month, day) for month, day in office.own_days}\n    return days\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_1bedeec21c1f410bbd9f323fb45a6426",
+    "content": "from dataclasses import dataclass\n\nfrom .offices import Office\n\nFULL_TIME = (480, 480, 480, 480, 480, 0, 0)\n\n\n@dataclass(frozen=True)\nclass Person:\n    id: str\n    office: Office\n    plan: tuple[int, ...] = FULL_TIME  # minutes from Monday to Sunday\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3e4e85a339db458fa1eb8571736d1c5a",
+    "content": "from .calendar import Calendar\nfrom .offices import Office\nfrom .people import Person\nfrom .sheet import month_sheet\n\n__all__ = [\"Calendar\", \"Office\", \"Person\", \"month_sheet\"]\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_e1afc9666203427693173d32b2d5564b",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"python3 -m unittest\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_e1afc9666203427693173d32b2d5564b",
+    "content": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_6bb7b1445c2746e9afd4ba2148520016",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"python3 - <<'PY'\\nfrom calendar import monthrange\\nfrom datetime import date\\nfrom hours import Calendar, Office, Person, month_sheet\\n\\nbirch = Office('Birch', own_days=((5, 14),))\\ncedar = Office('Cedar')\\noak = Office('Oak')\\npeople = [Person('P-11', cedar), Person('P-14', cedar, (480, 480, 480, 0, 480, 0, 0)), Person('P-20', oak), Person('P-01', birch)]\\ncal = Calendar(lambda year: [date(year, 5, 1)])\\nwork = {}\\nfor person in people:\\n    days = {}\\n    for n in range(1, monthrange(2026, 5)[1] + 1):\\n        day = date(2026, 5, n)\\n        if day in cal.common_days(2026) or (person.office is birch and (day.month, day.day) in person.office.own_days):\\n            continue\\n        days[day] = person.plan[day.weekday()]\\n    work[person.id] = days\\nprint(month_sheet(cal, people, work, 2026, 5))\\nprint('\\\\nCedar alone, fresh calendar:')\\nprint(month_sheet(Calendar(lambda year: [date(year, 5, 1)]), people, work, 2026, 5, office='Cedar'))\\nPY\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6bb7b1445c2746e9afd4ba2148520016",
+    "content": "Office      Person       Due  Worked  Balance\nBirch       P-01      152:00  152:00     0:00\nCedar       P-11      152:00  160:00    +8:00\nCedar       P-14      128:00  128:00     0:00\nOak         P-20      152:00  160:00    +8:00\n\nCedar alone, fresh calendar:\nOffice      Person       Due  Worked  Balance\nCedar       P-11      160:00  160:00     0:00\nCedar       P-14      128:00  128:00     0:00\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_6dacde98b69e43f08efc33fa00b379b0",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\": \"hours/offices.py\", \"old_text\": \"    days = calendar.common_days(year)\\n    days |= {date(year, month, day) for month, day in office.own_days}\\n\", \"new_text\": \"    days = set(calendar.common_days(year))\\n    days |= {date(year, month, day) for month, day in office.own_days}\\n\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6dacde98b69e43f08efc33fa00b379b0",
+    "content": "Changed hours/offices.py."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_b85205aeedb84e01ae89f3c16cc3785c",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"python3 -m unittest && python3 - <<'PY'\\nfrom calendar import monthrange\\nfrom datetime import date\\nfrom hours import Calendar, Office, Person, month_sheet\\n\\nbirch = Office('Birch', own_days=((5, 14),))\\npeople = [Person('P-11', Office('Cedar')), Person('P-20', Office('Oak')), Person('P-01', birch)]\\ncal = Calendar(lambda year: [date(year, 5, 1)])\\nwork = {}\\nfor person in people:\\n    work[person.id] = {}\\n    for n in range(1, monthrange(2026, 5)[1] + 1):\\n        day = date(2026, 5, n)\\n        if day in cal.common_days(2026) or (person.office is birch and (day.month, day.day) in person.office.own_days):\\n            continue\\n        work[person.id][day] = person.plan[day.weekday()]\\nprint(month_sheet(cal, people, work, 2026, 5))\\nassert cal.common_days(2026) == {date(2026, 5, 1)}\\nPY\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_b85205aeedb84e01ae89f3c16cc3785c",
+    "content": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK\nOffice      Person       Due  Worked  Balance\nBirch       P-01      152:00  152:00     0:00\nCedar       P-11      160:00  160:00     0:00\nOak         P-20      160:00  160:00     0:00\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED Office-specific days off were mutating the shared calendar cache, so Birch’s day off incorrectly reduced Cedar and Oak’s required hours by eight. The calculation now uses a copy of the cached set; multi-office results match individual-office sheets, and all tests pass."
+  }
+]

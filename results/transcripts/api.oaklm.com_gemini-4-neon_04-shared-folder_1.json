@@ -1,0 +1,29 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hi,\n\nwe paid somebody to test the security of the file server, and they found a hole.\n\nThe server shows `/srv/share`. Their report has a screenshot of `salaries.csv`, which is in `/srv/share-internal` on the same disk. They say that they got it with nothing but a browser and a link. Nobody outside the company may ever see that folder.\n\nThey did not write down the link. They did write that they tried the usual things too, such as `/etc/passwd` and the home folders, and that all of those were refused with 403.\n\nPlease close this today. But please be careful with the files that are really shared. There are thousands, the customers name them as they like, and all the links we have sent out must keep working."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_6370ea886dde4a86939cbd63a6140879",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6370ea886dde4a86939cbd63a6140879",
+    "content": "README.md\nshare/__init__.py\nshare/__main__.py\nshare/app.py\nshare/errors.py\nshare/listing.py\nshare/paths.py\ntests/__init__.py\ntests/test_share.py"
+  }
+]

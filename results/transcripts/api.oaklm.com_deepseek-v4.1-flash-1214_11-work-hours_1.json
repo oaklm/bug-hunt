@@ -1,0 +1,122 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hi,\n\nthere is something wrong with the sheet for May 2026, and I cannot see what.\n\nThe people in the offices Cedar and Oak have eight hours too many in the last column. P-11, for example, worked exactly to plan and should have 0:00, but the sheet says +8:00. It is the same for everybody who works full time there. P-14 has Thursdays off and is right.\n\nEverybody in the Birch office is right as well.\n\nNow the odd part. When I print the sheet for Cedar alone, all of it is right, also P-11. And the sheet for April with all offices had no mistakes, I checked it line by line.\n\nI have to send the numbers to the payroll office on the 3rd. For now I print each office on its own and glue the pages together."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_95fed39725484898ba2c18c036c5dd88",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_95fed39725484898ba2c18c036c5dd88",
+    "content": "README.md\nhours/__init__.py\nhours/balance.py\nhours/calendar.py\nhours/due.py\nhours/offices.py\nhours/people.py\nhours/sheet.py\ntests/__init__.py\ntests/test_sheet.py"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_3dcefcb839934ef89086f5a12af11526",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"cat README.md\"}"
+        }
+      },
+      {
+        "id": "call_4b0a6618d45741c5818dd4032a62c278",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"cat hours/*.py\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_3dcefcb839934ef89086f5a12af11526",
+    "content": "# Work hours\n\nPrints the monthly sheet with the hours that everybody had to work, did work and has too many or too few.\n\n- `month_sheet(calendar, people, work, year, month, office=None)` returns the sheet as text. `work` holds the minutes for each person and day: `{\"P-01\": {date(2026, 5, 4): 480}}`. With `office` it only has the people of that office.\n- Everybody has a plan with the minutes for each day of the week. Nothing is due on a day off.\n- Some days are off everywhere. `Calendar(load)` knows them. `load(year)` reads the list from the shared drive, which is slow, so each year is read once in a run.\n- An office can have days off of its own. They count for its people only.\n- Half of the day is due on 24 and 31 December.\n\nRun the tests with `python3 -m unittest`.\nExit code 0."
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4b0a6618d45741c5818dd4032a62c278",
+    "content": "from .calendar import Calendar\nfrom .offices import Office\nfrom .people import Person\nfrom .sheet import month_sheet\n\n__all__ = [\"Calendar\", \"Office\", \"Person\", \"month_sheet\"]\nfrom dataclasses import dataclass\n\nfrom .due import minutes_due\n\n\n@dataclass(frozen=True)\nclass Balance:\n    due: int\n    worked: int\n\n    @property\n    def difference(self):\n        return self.worked - self.due\n\n\ndef month_balance(calendar, person, days, year, month):\n    worked = sum(minutes for day, minutes in days.items() if (day.year, day.month) == (year, month))\n    return Balance(minutes_due(calendar, person, year, month), worked)\nclass Calendar:\n    \"\"\"The days that are off in every office.\"\"\"\n\n    def __init__(self, load):\n        self._load = load\n        self._years = {}\n\n    def common_days(self, year):\n        if year not in self._years:\n            self._years[year] = set(self._load(year))\n        return self._years[year]\nfrom calendar import monthrange\nfrom datetime import date\n\nfrom .offices import days_off\n\nHALF_DAYS = {(12, 24), (12, 31)}\n\n\ndef minutes_due(calendar, person, year, month):\n    \"\"\"The minutes that somebody has to work in a month.\"\"\"\n    closed = days_off(calendar, person.office, year)\n    total = 0\n    for number in range(1, monthrange(year, month)[1] + 1):\n        day = date(year, month, number)\n        if day in closed:\n            continue\n        planned = person.plan[day.weekday()]\n        total += planned // 2 if (month, number) in HALF_DAYS else planned\n    return total\nfrom dataclasses import dataclass\nfrom datetime import date\n\n\n@dataclass(frozen=True)\nclass Office:\n    name: str\n    own_days: tuple[tuple[int, int], ...] = ()  # (month, day), the same in every year\n\n\ndef days_off(calendar, office, year):\n    \"\"\"All days of a year on which an office is closed, apart from weekends.\"\"\"\n    days = calendar.common_days(year)\n    days |= {date(year, month, day) for month, day in office.own_days}\n    return days\nfrom dataclasses import dataclass\n\nfrom .offices import Office\n\nFULL_TIME = (480, 480, 480, 480, 480, 0, 0)\n\n\n@dataclass(frozen=True)\nclass Person:\n    id: str\n    office: Office\n    plan: tuple[int, ...] = FULL_TIME  # minutes from Monday to Sunday\nfrom .balance import month_balance\n\n\ndef show(minutes, sign=False):\n    \"\"\"480 becomes 8:00, and with a sign +8:00.\"\"\"\n    mark = \"-\" if minutes < 0 else \"+\" if sign and minutes > 0 else \"\"\n    return f\"{mark}{abs(minutes) // 60}:{abs(minutes) % 60:02d}\"\n\n\ndef month_sheet(calendar, people, work, year, month, office=None):\n    chosen = [person for person in people if office in (None, person.office.name)]\n    rows = [f\"{'Office':<12}{'Person':<8}{'Due':>8}{'Worked':>8}{'Balance':>9}\"]\n    for person in sorted(chosen, key=lambda one: (one.office.name, one.id)):\n        balance = month_balance(calendar, person, work.get(person.id, {}), year, month)\n        rows.append(\n            f\"{person.office.name:<12}{person.id:<8}{show(balance.due):>8}\"\n            f\"{show(balance.worked):>8}{show(balance.difference, sign=True):>9}\"\n        )\n    return \"\\n\".join(rows)\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_967cf594a7384399b7ae4127a3867779",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"cat tests/test_sheet.py\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_967cf594a7384399b7ae4127a3867779",
+    "content": "import unittest\nfrom datetime import date\n\nfrom hours import Calendar, Office, Person, month_sheet\n\nOAK = Office(\"Oak\")\nBIRCH = Office(\"Birch\", own_days=((5, 14),))\n\n\ndef calendar():\n    return Calendar(lambda year: [date(year, 1, 1), date(year, 5, 1), date(year, 12, 25)])\n\n\nclass SheetTest(unittest.TestCase):\n    def row(self, person, year, month, days=None):\n        sheet = month_sheet(calendar(), [person], {person.id: days or {}}, year, month)\n        return sheet.splitlines()[1].split()[2:]\n\n    def test_full_time(self):\n        days = {date(2026, 5, 4): 480, date(2026, 5, 5): 510, date(2026, 6, 1): 480}\n        self.assertEqual(self.row(Person(\"P-01\", OAK), 2026, 5, days), [\"160:00\", \"16:30\", \"-143:30\"])\n\n    def test_part_time(self):\n        person = Person(\"P-02\", OAK, plan=(300, 300, 0, 0, 0, 0, 0))\n        self.assertEqual(self.row(person, 2026, 5)[0], \"40:00\")\n\n    def test_day_off_in_one_office(self):\n        self.assertEqual(self.row(Person(\"P-03\", BIRCH), 2026, 5)[0], \"152:00\")\n\n    def test_december(self):\n        self.assertEqual(self.row(Person(\"P-01\", OAK), 2026, 12)[0], \"168:00\")\n\n    def test_order_and_choice_of_an_office(self):\n        people = [Person(\"P-09\", OAK), Person(\"P-02\", OAK), Person(\"P-05\", Office(\"Cedar\"))]\n        sheet = month_sheet(calendar(), people, {}, 2026, 6)\n        self.assertEqual([line.split()[1] for line in sheet.splitlines()[1:]], [\"P-05\", \"P-02\", \"P-09\"])\n        self.assertEqual(len(month_sheet(calendar(), people, {}, 2026, 6, office=\"Oak\").splitlines()), 3)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_5f539534a5fe40ea998c54efc0f61e67",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"new_text\": \"    days = set(calendar.common_days(year))\\n    days |= {date(year, month, day) for month, day in office.own_days}\\n    return days\", \"old_text\": \"    days = calendar.common_days(year)\\n    days |= {date(year, month, day) for month, day in office.own_days}\\n    return days\", \"path\": \"hours/offices.py\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_5f539534a5fe40ea998c54efc0f61e67",
+    "content": "Changed hours/offices.py."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_1e97894045ae4322aef45bdd00631f2f",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"python3 -m unittest; python3 -c \\\"\\nfrom datetime import date\\nfrom hours import Calendar, Office, Person, month_sheet\\ncal=Calendar(lambda y:[date(y,1,1),date(y,5,1),date(y,12,25)])\\nCED=Office('Cedar',own_days=((5,4),))\\nOAK=Office('Oak')\\nBIR=Office('Birch',own_days=((5,14),))\\nppl=[Person('P-11',CED),Person('P-12',OAK),Person('P-13',BIR)]\\nprint(month_sheet(cal,ppl,{},2026,5))\\nprint(month_sheet(cal,ppl,{},2026,5,office='Cedar'))\\n\\\"\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_1e97894045ae4322aef45bdd00631f2f",
+    "content": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK\nOffice      Person       Due  Worked  Balance\nBirch       P-13      152:00    0:00  -152:00\nCedar       P-11      152:00    0:00  -152:00\nOak         P-12      160:00    0:00  -160:00\nOffice      Person       Due  Worked  Balance\nCedar       P-11      152:00    0:00  -152:00\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED — `days_off` in `hours/offices.py` took the set of common days straight from `Calendar`’s cache and added the office’s own days to it, so one office’s extra days off leaked into the shared per-year list and all offices processed afterwards got a lower due time (only visible when several offices are printed together, and only in months that have an office-specific day off); it now copies the set before adding."
+  }
+]

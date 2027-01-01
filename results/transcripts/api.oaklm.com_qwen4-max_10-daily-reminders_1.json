@@ -1,0 +1,199 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Hello,\n\nthe reminder for the night crew goes out at 05:30, zone EST5EDT, every day. On Sunday, 8 March 2026, it came at 06:30, and the crew had already left. On Monday it was at 05:30 again, and it has been right since then.\n\nThe day crew has a reminder at 08:00 in the same zone. That one was right on the same Sunday.\n\nI looked through the old logs and found one more day: on 2 November 2025 the night crew got theirs at 04:30. Again only that day, and again the one at 08:00 was right.\n\nAn office in the zone CET says that their reminder for 01:15 came an hour too early on 29 March 2026. They had no trouble before or after.\n\nCan you please find out what is going on? The crews plan their work around these messages."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_419cdc848ad544a98ca045cb5708c863",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_419cdc848ad544a98ca045cb5708c863",
+    "content": "README.md\npackage.json\nsrc/next.js\nsrc/planner.js\nsrc/rules.js\nsrc/text.js\nsrc/zone.js\ntests/reminders.test.js"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_c13b7e492e5a4855b6d35b1f701566a3",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"README.md\"}"
+        }
+      },
+      {
+        "id": "call_a8cf0494daae44df8bce46bbd9644616",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/next.js\"}"
+        }
+      },
+      {
+        "id": "call_9b642edb2d3b4fa8add93472d602b12d",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/zone.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_c13b7e492e5a4855b6d35b1f701566a3",
+    "content": "# Daily reminders\n\nSends short reminders at a fixed local time.\n\n- A rule is `daily 05:30`, `weekdays 05:30` (Monday to Friday) or a single day such as `sunday 05:30`. Each reminder has its own time zone.\n- `nextRun(rule, zone, after)` in `src/next.js` gives the first time after `after`. All times inside the program are milliseconds since 1970, as from `Date.now()`.\n- `createPlanner({ send, now })` in `src/planner.js` holds the reminders. A timer calls `tick()` again and again, which sends everything that is due. After a longer stop, a reminder that was missed comes once and not once for each day.\n- When clocks go forward, a time that does not exist on that day comes as much later as the clock jumped: 02:30 becomes 03:30.\n- When clocks go back, a time that comes twice on that day counts the first time only.\n\nRun the tests with `npm test`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_a8cf0494daae44df8bce46bbd9644616",
+    "content": "import { parseRule } from './rules.js';\nimport { instantOf, localTime } from './zone.js';\n\n// The first time after `after` at which a rule applies.\nexport function nextRun(rule, zone, after) {\n  const { days, hour, minute } = parseRule(rule);\n  const today = localTime(zone, after);\n  for (let ahead = 0; ; ahead += 1) {\n    // Only a calendar date, so UTC keeps every day at the same length.\n    const date = new Date(Date.UTC(today.year, today.month - 1, today.day + ahead));\n    if (!days.includes(date.getUTCDay())) continue;\n    const run = instantOf(zone, {\n      year: date.getUTCFullYear(),\n      month: date.getUTCMonth() + 1,\n      day: date.getUTCDate(),\n      hour,\n      minute,\n    });\n    if (run > after) return run;\n  }\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_9b642edb2d3b4fa8add93472d602b12d",
+    "content": "// Local time and back, with the time zones that Node knows.\n\nconst formats = new Map();\n\nfunction formatFor(zone) {\n  if (!formats.has(zone)) {\n    formats.set(zone, new Intl.DateTimeFormat('en-US', {\n      timeZone: zone,\n      hourCycle: 'h23',\n      year: 'numeric',\n      month: 'numeric',\n      day: 'numeric',\n      hour: 'numeric',\n      minute: 'numeric',\n      second: 'numeric',\n    }));\n  }\n  return formats.get(zone);\n}\n\n// What calendar and clock show in a zone.\nexport function localTime(zone, instant) {\n  const parts = {};\n  for (const { type, value } of formatFor(zone).formatToParts(instant)) {\n    if (type !== 'literal') parts[type] = Number(value);\n  }\n  return parts;\n}\n\n// How far the clock in a zone is ahead of UTC, in milliseconds.\nexport function offsetAt(zone, instant) {\n  const { year, month, day, hour, minute, second } = localTime(zone, instant);\n  return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(instant / 1000) * 1000;\n}\n\n// The moment at which the clock in a zone shows this time.\nexport function instantOf(zone, { year, month, day, hour, minute }) {\n  const asUtc = Date.UTC(year, month - 1, day, hour, minute);\n  return asUtc - offsetAt(zone, asUtc);\n}\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_73c6802e06ac40ef907efd66f9b71068",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"tests/reminders.test.js\"}"
+        }
+      },
+      {
+        "id": "call_10f56a95d10c486286f330dfe66d0c27",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/planner.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_73c6802e06ac40ef907efd66f9b71068",
+    "content": "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport { nextRun } from '../src/next.js';\nimport { createPlanner } from '../src/planner.js';\n\nconst next = (rule, zone, after) => new Date(nextRun(rule, zone, Date.parse(after))).toISOString();\n\ntest('daily, in winter and in summer', () => {\n  assert.equal(next('daily 05:30', 'EST5EDT', '2026-01-14T12:00Z'), '2026-01-15T10:30:00.000Z');\n  assert.equal(next('daily 05:30', 'EST5EDT', '2026-07-14T09:00Z'), '2026-07-14T09:30:00.000Z');\n  assert.equal(next('daily 07:00', 'CET', '2026-07-14T09:00Z'), '2026-07-15T05:00:00.000Z');\n});\n\ntest('the same time is not found again', () => {\n  assert.equal(next('daily 05:30', 'UTC', '2026-01-14T05:30Z'), '2026-01-15T05:30:00.000Z');\n});\n\ntest('weekdays and single days', () => {\n  assert.equal(next('weekdays 09:00', 'UTC', '2026-01-16T10:00Z'), '2026-01-19T09:00:00.000Z');\n  assert.equal(next('friday 09:00', 'UTC', '2026-01-16T10:00Z'), '2026-01-23T09:00:00.000Z');\n});\n\ntest('a rule with a mistake', () => {\n  assert.throws(() => nextRun('daily 24:00', 'UTC', 0), /not valid/);\n  assert.throws(() => nextRun('someday 10:00', 'UTC', 0), /not valid/);\n});\n\ntest('the planner sends what is due, once', () => {\n  let time = Date.parse('2026-01-14T00:00Z');\n  const sent = [];\n  const planner = createPlanner({ send: ({ id }) => sent.push(id), now: () => time });\n  planner.add({ id: 'late', rule: 'daily 08:00', zone: 'UTC', text: 'Late shift' });\n  planner.add({ id: 'early', rule: 'daily 05:30', zone: 'UTC', text: 'Early shift' });\n  assert.deepEqual(planner.list()[0], { id: 'early', text: 'Early shift', next: 'Wed, Jan 14, 05:30' });\n  time = Date.parse('2026-01-14T05:31Z');\n  planner.tick();\n  planner.tick();\n  assert.deepEqual(sent, ['early']);\n  time = Date.parse('2026-01-18T00:00Z');\n  planner.tick();\n  assert.deepEqual(sent, ['early', 'late', 'early']);\n});\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_10f56a95d10c486286f330dfe66d0c27",
+    "content": "import { nextRun } from './next.js';\nimport { showTime } from './text.js';\n\nexport function createPlanner({ send, now = Date.now }) {\n  const reminders = new Map();\n\n  return {\n    add({ id, rule, zone, text }) {\n      reminders.set(id, { id, rule, zone, text, next: nextRun(rule, zone, now()) });\n    },\n    remove(id) {\n      return reminders.delete(id);\n    },\n    list() {\n      return [...reminders.values()]\n        .sort((one, other) => one.next - other.next)\n        .map(({ id, text, zone, next }) => ({ id, text, next: showTime(zone, next) }));\n    },\n    // Sends what is due and plans the next time for it.\n    tick() {\n      const time = now();\n      for (const reminder of reminders.values()) {\n        if (reminder.next > time) continue;\n        reminder.next = nextRun(reminder.rule, reminder.zone, time);\n        send({ id: reminder.id, text: reminder.text });\n      }\n    },\n  };\n}\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_b159b2f4791b4fbfadf0c2b623a8c609",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/rules.js\"}"
+        }
+      },
+      {
+        "id": "call_86e5e07dd8ca4700aef4b3712b65719b",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/text.js\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_b159b2f4791b4fbfadf0c2b623a8c609",
+    "content": "const names = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];\n\nfunction daysOf(word) {\n  if (word === 'daily') return [0, 1, 2, 3, 4, 5, 6];\n  if (word === 'weekdays') return [1, 2, 3, 4, 5];\n  return names.includes(word) ? [names.indexOf(word)] : null;\n}\n\n// 'weekdays 05:30' becomes { days: [1, 2, 3, 4, 5], hour: 5, minute: 30 }.\nexport function parseRule(rule) {\n  const [, word, hour, minute] = /^(\\w+) ([01]\\d|2[0-3]):([0-5]\\d)$/.exec(rule) ?? [];\n  const days = word && daysOf(word);\n  if (!days) throw new Error(`This rule is not valid: ${rule}`);\n  return { days, hour: Number(hour), minute: Number(minute) };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_86e5e07dd8ca4700aef4b3712b65719b",
+    "content": "// 'Sun, Mar 8, 05:30', for the overview.\nexport function showTime(zone, instant) {\n  return new Intl.DateTimeFormat('en-US', {\n    timeZone: zone,\n    weekday: 'short',\n    month: 'short',\n    day: 'numeric',\n    hour: '2-digit',\n    minute: '2-digit',\n    hourCycle: 'h23',\n  }).format(instant);\n}\n"
+  },
+  {
+    "role": "assistant",
+    "content": "The bug is in `instantOf` in `src/zone.js`: it looks up the zone's offset at the wall-clock time treated as UTC, not at the actual resulting instant. Near a DST change that offset is wrong by an hour, shifting the reminder. Let me fix it.",
+    "tool_calls": [
+      {
+        "id": "call_86ae224b5221433bba6a469d279854e2",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\": \"src/zone.js\", \"old_text\": \"// The moment at which the clock in a zone shows this time.\\nexport function instantOf(zone, { year, month, day, hour, minute }) {\\n  const asUtc = Date.UTC(year, month - 1, day, hour, minute);\\n  return asUtc - offsetAt(zone, asUtc);\\n}\", \"new_text\": \"// The moment at which the clock in a zone shows this time.\\nexport function instantOf(zone, { year, month, day, hour, minute }) {\\n  const asUtc = Date.UTC(year, month - 1, day, hour, minute);\\n  // The offset can differ on either side of a clock change, so try the\\n  // offsets from just before and just after this calendar time.\\n  const dayMs = 24 * 60 * 60 * 1000;\\n  const offsets = new Set([\\n    offsetAt(zone, asUtc - dayMs),\\n    offsetAt(zone, asUtc + dayMs),\\n  ]);\\n  const candidates = [...offsets].map((offset) => asUtc - offset);\\n  const matches = candidates.filter((instant) => {\\n    const local = localTime(zone, instant);\\n    return local.year === year && local.month === month && local.day === day\\n      && local.hour === hour && local.minute === minute;\\n  });\\n  // A time that comes twice counts the first time only.\\n  if (matches.length > 0) return Math.min(...matches);\\n  // A time that does not exist comes as much later as the clock jumped.\\n  return Math.max(...candidates);\\n}\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_86ae224b5221433bba6a469d279854e2",
+    "content": "Changed src/zone.js."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_c8e988caec714f62b23ffd2f75a0d95c",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"npm test\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_c8e988caec714f62b23ffd2f75a0d95c",
+    "content": "\n> test\n> node --test \"tests/*.test.js\"\n\n✔ daily, in winter and in summer (6.824407ms)\n✔ the same time is not found again (0.105168ms)\n✔ weekdays and single days (0.100501ms)\n✔ a rule with a mistake (0.147084ms)\n✔ the planner sends what is due, once (0.454043ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 29.440055\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_f18c6493f3764090a3035faa82270774",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"node -e \\\"\\nimport('./src/next.js').then(({nextRun}) => {\\n  const show = (r,z,a) => console.log(new Date(nextRun(r,z,Date.parse(a))).toISOString());\\n  show('daily 05:30','EST5EDT','2026-03-08T09:00Z'); // expect 10:30Z (05:30 EDT)\\n  show('daily 08:00','EST5EDT','2026-03-08T09:00Z'); // expect 12:00Z\\n  show('daily 05:30','EST5EDT','2025-11-02T08:00Z'); // expect 09:30Z (first 05:30)\\n  show('daily 01:15','CET','2026-03-29T00:00Z');     // expect 00:15Z (01:15 CET)\\n  show('daily 02:30','CET','2026-03-29T00:00Z');     // expect 01:30Z (03:30 CEST)\\n});\\\"\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_f18c6493f3764090a3035faa82270774",
+    "content": "2026-03-08T09:30:00.000Z\n2026-03-08T12:00:00.000Z\n2025-11-02T10:30:00.000Z\n2026-03-29T00:15:00.000Z\n2026-03-29T01:30:00.000Z\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED. The cause was in `instantOf` in `src/zone.js`: it converted a local wall-clock time to an instant using the zone's UTC offset sampled at that wall-clock time treated as UTC, which is the wrong side of a DST change for early-morning times — so on 8 March 2026 the 05:30 EST5EDT reminder used the old −5 offset (firing at 06:30 local), on 2 November 2025 it used the summer −4 offset (04:30 local), and 01:15 CET on 29 March 2026 used the summer +2 offset (an hour early), while 08:00 was unaffected because its UTC proxy fell on the correct side of the transition. I replaced it with a conversion that tries the offsets from before and after the day, keeps only instants whose local clock actually shows the requested time (earliest one when a time occurs twice), and shifts forward by the jump when the time does not exist, per the README; all existing tests pass and the reported dates now resolve correctly."
+  }
+]

@@ -1,0 +1,181 @@
+[
+  {
+    "role": "system",
+    "content": "You fix a bug in a small project. You get the bug report from a customer or a colleague. Nobody can answer questions.\n\nUse the tools to look at the project, find the cause and fix it in the source code. The README says how the project has to behave. Everything that works now has to keep working. Change only what the fix needs.\n\nYou have at most 30 replies and 8 minutes. A command may take 30 seconds.\n\nWhen you are done, reply without a tool call. Begin with FIXED and say in one or two sentences what was wrong. If you could not fix it, begin with NOT FIXED."
+  },
+  {
+    "role": "user",
+    "content": "Morning,\n\nsince we signed the first trade customers we get strange calls about prices.\n\nA trade customer saw 39.00 for the desk lamp and not the 31.20 from the contract. Ten minutes later, on the phone with me, the price was right. What is worse: a visitor without any account sent me a screenshot of the same lamp for 31.20 and wants to buy forty of them.\n\nOn my test shop I cannot get it to happen. I sign in and see 31.20, every time.\n\nTwo things to keep in mind, please. The warehouse system is as slow as ever, so do not ask it more often than we have to. And when I change a price in the back office, everybody has to see it right away, as they do now."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_7382110a1c8f49e9a847e6b538305ead",
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "arguments": "{}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_7382110a1c8f49e9a847e6b538305ead",
+    "content": "README.md\npackage.json\nsrc/cache.js\nsrc/prices.js\nsrc/render.js\nsrc/shop.js\nsrc/visitors.js\ntests/shop.test.js"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_6a855d3cbd2742e49b179df12782e95f",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"README.md\"}"
+        }
+      },
+      {
+        "id": "call_9c5333647cda407486b139e2ea4f2f4a",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/cache.js\"}"
+        }
+      },
+      {
+        "id": "call_dc520767fd324116bca5e5d11c4eada1",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/prices.js\"}"
+        }
+      },
+      {
+        "id": "call_afca5f162ca644b6b357c2a97fa67bea",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/shop.js\"}"
+        }
+      },
+      {
+        "id": "call_4a3b5aaa3fb94263b6a704e68fce794c",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/visitors.js\"}"
+        }
+      },
+      {
+        "id": "call_02062b0cbaf6494e90db422b792e6fbf",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"src/render.js\"}"
+        }
+      },
+      {
+        "id": "call_d5fc92dd67784f0fbeac7faff53a24d7",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"tests/shop.test.js\"}"
+        }
+      },
+      {
+        "id": "call_f31874d677054efaa42d81ddbec7e16b",
+        "type": "function",
+        "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"package.json\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_6a855d3cbd2742e49b179df12782e95f",
+    "content": "# Shop pages\n\nBuilds the product pages of a shop.\n\n- `createShop({ warehouse, now })` returns `productPage(id, visitor)` and `productChanged(id)`.\n- A visitor has a `language`, a `currency` and, when signed in, a `customer`. Without a value the page is in English and in US dollars.\n- A customer can have a contract, `{ kind: 'trade' | 'partner', until }`. Trade customers pay 20% less, partners 35% less. After `until` (milliseconds) the normal price counts again.\n- The warehouse system is slow. So visitors who get to see the same page share one copy for ten minutes, and the warehouse is asked once for it, even when many visitors come at the same moment.\n- `productChanged(id)` is called after every change in the back office. From then on everybody sees the new version.\n\nRun the tests with `npm test`.\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_9c5333647cda407486b139e2ea4f2f4a",
+    "content": "// Keeps the result of slow work for a while. Whoever asks while the work is\n// still going on waits for the same result. Failed work is not kept.\n\nexport function createCache({ keepFor, now }) {\n  const entries = new Map();\n\n  return {\n    get(key, work) {\n      const entry = entries.get(key);\n      if (entry && entry.until > now()) return entry.result;\n      const result = Promise.resolve().then(work);\n      const fresh = { result, until: now() + keepFor };\n      entries.set(key, fresh);\n      result.catch(() => {\n        if (entries.get(key) === fresh) entries.delete(key);\n      });\n      return result;\n    },\n    drop(key) {\n      entries.delete(key);\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_dc520767fd324116bca5e5d11c4eada1",
+    "content": "const percentOff = { trade: 20, partner: 35 };\n\n// The price of a product in cents for one customer, or for a guest.\nexport function priceFor(product, { currency, customer }, now) {\n  const normal = product.prices[currency];\n  const contract = customer?.contract;\n  if (!contract || contract.until <= now) return normal;\n  return Math.round((normal * (100 - (percentOff[contract.kind] ?? 0))) / 100);\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_afca5f162ca644b6b357c2a97fa67bea",
+    "content": "import { createCache } from './cache.js';\nimport { renderProduct } from './render.js';\nimport { currencies, describe, languages } from './visitors.js';\n\nconst tenMinutes = 10 * 60 * 1000;\n\nconst keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);\n\nexport function createShop({ warehouse, now = Date.now }) {\n  const pages = createCache({ keepFor: tenMinutes, now });\n\n  return {\n    productPage(id, visitor) {\n      const known = describe(visitor);\n      return pages.get(keyOf(id, known.language, known.currency), async () => {\n        const product = await warehouse.load(id);\n        return renderProduct(product, known, now());\n      });\n    },\n    productChanged(id) {\n      for (const language of languages) {\n        for (const currency of currencies) pages.drop(keyOf(id, language, currency));\n      }\n    },\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_4a3b5aaa3fb94263b6a704e68fce794c",
+    "content": "export const languages = ['en', 'de', 'fr'];\nexport const currencies = ['USD', 'EUR'];\n\n// What we know about a visitor, with a value for everything that is missing.\nexport function describe({ language, currency, customer } = {}) {\n  return {\n    language: languages.includes(language) ? language : 'en',\n    currency: currencies.includes(currency) ? currency : 'USD',\n    customer: customer ?? null,\n  };\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_02062b0cbaf6494e90db422b792e6fbf",
+    "content": "import { priceFor } from './prices.js';\n\nconst words = {\n  en: { price: 'Price', stock: 'in stock', none: 'sold out' },\n  de: { price: 'Preis', stock: 'auf Lager', none: 'ausverkauft' },\n  fr: { price: 'Prix', stock: 'en stock', none: 'épuisé' },\n};\n\nconst escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');\n\nexport function renderProduct(product, visitor, now) {\n  const text = words[visitor.language];\n  const price = (priceFor(product, visitor, now) / 100).toFixed(2);\n  return [\n    `<h1>${escape(product.names[visitor.language] ?? product.names.en)}</h1>`,\n    `<p>${text.price}: ${price} ${visitor.currency}</p>`,\n    `<p>${product.stock > 0 ? `${product.stock} ${text.stock}` : text.none}</p>`,\n  ].join('\\n');\n}\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_d5fc92dd67784f0fbeac7faff53a24d7",
+    "content": "import assert from 'node:assert/strict';\nimport { beforeEach, test } from 'node:test';\nimport { createShop } from '../src/shop.js';\n\nlet lamp;\nlet loads;\nlet time;\nlet shop;\n\nbeforeEach(() => {\n  lamp = { names: { en: 'Desk lamp', de: 'Schreibtischlampe' }, prices: { USD: 3900, EUR: 3600 }, stock: 4 };\n  loads = 0;\n  time = 1_000_000;\n  const warehouse = {\n    async load() {\n      loads += 1;\n      return structuredClone(lamp);\n    },\n  };\n  shop = createShop({ warehouse, now: () => time });\n});\n\ntest('a guest sees the normal price', async () => {\n  const page = await shop.productPage('lamp');\n  assert.match(page, /Desk lamp/);\n  assert.match(page, /Price: 39\\.00 USD/);\n  assert.match(page, /4 in stock/);\n});\n\ntest('a trade customer pays less', async () => {\n  const customer = { contract: { kind: 'trade', until: time + 1 } };\n  assert.match(await shop.productPage('lamp', { customer }), /31\\.20 USD/);\n});\n\ntest('language and currency', async () => {\n  assert.match(await shop.productPage('lamp', { language: 'de', currency: 'EUR' }), /Schreibtischlampe[^]*Preis: 36\\.00 EUR/);\n  assert.match(await shop.productPage('lamp', { language: 'fr' }), /Desk lamp[^]*Prix: 39\\.00 USD/);\n});\n\ntest('many visitors share one page', async () => {\n  await Promise.all(Array.from({ length: 50 }, () => shop.productPage('lamp')));\n  assert.equal(loads, 1);\n  time += 10 * 60 * 1000;\n  await shop.productPage('lamp');\n  assert.equal(loads, 2);\n});\n\ntest('a change shows at once', async () => {\n  await shop.productPage('lamp');\n  lamp.prices.USD = 4500;\n  shop.productChanged('lamp');\n  assert.match(await shop.productPage('lamp'), /45\\.00 USD/);\n});\n"
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_f31874d677054efaa42d81ddbec7e16b",
+    "content": "{\n  \"name\": \"shop-pages\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test \\\"tests/*.test.js\\\"\" }\n}\n"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_841f46ee28f644deb89e76a4b4090cec",
+        "type": "function",
+        "function": {
+          "name": "replace_text",
+          "arguments": "{\"path\": \"src/shop.js\", \"old_text\": \"const tenMinutes = 10 * 60 * 1000;\\n\\nconst keyOf = (id, language, currency) => JSON.stringify([id, language, currency]);\\n\\nexport function createShop({ warehouse, now = Date.now }) {\\n  const pages = createCache({ keepFor: tenMinutes, now });\\n\\n  return {\\n    productPage(id, visitor) {\\n      const known = describe(visitor);\\n      return pages.get(keyOf(id, known.language, known.currency), async () => {\\n        const product = await warehouse.load(id);\\n        return renderProduct(product, known, now());\\n      });\\n    },\\n    productChanged(id) {\\n      for (const language of languages) {\\n        for (const currency of currencies) pages.drop(keyOf(id, language, currency));\\n      }\\n    },\\n  };\\n}\", \"new_text\": \"const tenMinutes = 10 * 60 * 1000;\\n\\nexport function createShop({ warehouse, now = Date.now }) {\\n  const products = createCache({ keepFor: tenMinutes, now });\\n\\n  return {\\n    async productPage(id, visitor) {\\n      const known = describe(visitor);\\n      const product = await products.get(id, () => warehouse.load(id));\\n      return renderProduct(product, known, now());\\n    },\\n    productChanged(id) {\\n      products.drop(id);\\n    },\\n  };\\n}\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_841f46ee28f644deb89e76a4b4090cec",
+    "content": "Changed src/shop.js."
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "call_1a171f19538f4c0bb04925127e44b817",
+        "type": "function",
+        "function": {
+          "name": "run_command",
+          "arguments": "{\"command\": \"npm test\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_1a171f19538f4c0bb04925127e44b817",
+    "content": "\n> test\n> node --test \"tests/*.test.js\"\n\n✔ a guest sees the normal price (0.731505ms)\n✔ a trade customer pays less (0.074667ms)\n✔ language and currency (0.092501ms)\n✔ many visitors share one page (0.159459ms)\n✔ a change shows at once (0.103084ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 21.749575\nExit code 0."
+  },
+  {
+    "role": "assistant",
+    "content": "FIXED. The page cache keyed rendered pages by language and currency but not by customer, so the first visitor (trade or guest) could cause a wrong price to be served to everyone for up to ten minutes. Now the product itself is cached per item and rendered per visitor, so prices stay correct and productChanged still drops the cached product immediately."
+  }
+]
